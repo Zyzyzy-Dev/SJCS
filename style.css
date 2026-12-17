@@ -1,0 +1,60 @@
+#gufa-entry .menu_button{width:100%;margin-block:8px}
+#gufa-entry small{opacity:.8}
+#gufa{
+    --ink:var(--SmartThemeBodyColor,#eee);
+    --paper:var(--SmartThemeBlurTintColor,#222);
+    --line:color-mix(in srgb,var(--ink) 17%,transparent);
+    --wash:color-mix(in srgb,var(--ink) 6%,transparent);
+    --accent:color-mix(in srgb,#cc8364 72%,var(--ink));
+    margin:auto;padding:0;width:min(94vw,660px);max-height:94dvh;border:1px solid var(--line);
+    color:var(--ink);background:var(--paper);border-radius:18px;backdrop-filter:blur(24px);
+    box-shadow:0 20px 68px #0005;text-align:left;font:inherit;overflow:hidden;
+}
+#gufa::backdrop{background:#08050877}
+#gufa *{box-sizing:border-box;text-shadow:none}
+#gufa .gf-frame{display:flex;flex-direction:column;height:min(82dvh,760px);min-width:0}
+#gufa header,#gufa .gf-tools,#gufa footer,#gufa .gf-strip,#gufa label,#gufa nav{display:flex;align-items:center;gap:8px}
+#gufa header>span,#gufa .gf-tools>span{flex:1}
+#gufa .gf-frame>header{padding:18px 20px 14px}
+#gufa strong{font-size:1.28em;letter-spacing:.08em}
+#gufa .gf-desc{display:block;max-width:38vw;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;margin-top:3px}
+#gufa .gf-strip{padding:8px 20px;background:var(--wash);flex-wrap:wrap;justify-content:space-between}
+#gufa button,#gufa input:not([type=checkbox]),#gufa select,#gufa textarea{
+    color:inherit;background:var(--wash);font:inherit;border:1px solid var(--line);border-radius:9px;
+    min-height:36px;padding:6px 10px;margin:0;max-width:100%;
+}
+#gufa button{font-size:.9em;cursor:pointer;width:auto;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+#gufa button:hover,#gufa button[aria-pressed=true]{background:var(--line)}
+#gufa button:disabled{opacity:.55;cursor:default}
+#gufa .gf-body{overflow:auto;overscroll-behavior:contain;padding:12px 20px 22px;scrollbar-width:thin;flex:1}
+#gufa nav{padding:4px;background:var(--wash);border-radius:12px;margin:2px 0 10px;gap:2px}
+#gufa nav button{flex:1;border:0;font-weight:600}
+#gufa nav button:not([aria-pressed=true]){background:none;opacity:.75}
+#gufa .gf-tools{flex-wrap:wrap;margin-bottom:8px}
+#gufa article,#gufa section{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0;overflow-wrap:anywhere}
+#gufa footer{justify-content:flex-end;flex-wrap:wrap}
+#gufa footer button{background:transparent;min-height:32px}
+#gufa p,#gufa textarea{white-space:pre-wrap;line-height:1.75;overflow-wrap:anywhere;margin:8px 0 12px}
+#gufa textarea{width:100%;resize:vertical;min-height:110px}
+#gufa small{font-size:.83em;line-height:1.55;opacity:.78}
+#gufa .gf-gap,#gufa .gf-highlight{border-color:var(--accent)}
+#gufa [data-act=heart]{background:none;border:0;font:1.55em/1 "Segoe UI Symbol",sans-serif;padding:4px 8px;min-width:40px}
+#gufa [data-act=heart][aria-pressed=true]{color:#e4727d}
+#gufa .gf-empty{text-align:center;padding:50px 8px 18px}
+#gufa .gf-empty>i{color:var(--accent);font-size:2em}
+#gufa h3,#gufa h4{margin:8px 0;font-size:1em;color:var(--ink)}
+#gufa label{justify-content:space-between;min-height:40px;margin-bottom:4px;flex-wrap:wrap;cursor:pointer}
+#gufa .gf-switch label{min-height:30px;margin:0;font-weight:600;font-size:.92em}
+#gufa label input:not([type=checkbox]),#gufa select{width:49%;min-width:95px}
+#gufa label input[type=number]{width:110px}
+#gufa input[type=checkbox]{accent-color:var(--accent);width:20px;height:20px;margin:0}
+#gufa option{color:CanvasText;background:Canvas}
+#gufa details{padding-top:12px}
+#gufa summary{cursor:pointer}
+@media(max-width:520px){
+    #gufa .gf-body,#gufa .gf-frame>header,#gufa .gf-strip{padding-inline:12px}
+    #gufa .gf-frame{height:91dvh}
+    #gufa section,#gufa article{padding:10px}
+    #gufa nav button{padding-inline:3px}
+    #gufa .gf-desc{max-width:32vw}
+}

@@ -1,0 +1,220 @@
+import { backup, tagName, mergeable } from './core.js';
+import { small,large,request,bounded } from './model.js';
+import { bind,state,get,enable,editLeaf,currentView,merge,runtime,savePrefs,cancel } from './host.js';
+
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const icon=name=>'<i aria-hidden="true" class="fa-solid fa-'+name+'"></i>';
+const button=(act,label,attrs='')=>'<button type="button" data-act="'+act+'" '+attrs+'>'+label+'</button>';
+const input=(k,label,val,min,max)=>'<label>'+label+'<input type="number" data-k="'+k+'" min="'+min+'" max="'+max+'" value="'+val+'"></label>';
+const check=(k,label,val)=>'<label>'+label+'<input type="checkbox" data-k="'+k+'" '+(val?'checked':'')+'></label>';
+const select=(k,label,val,opts)=>'<label>'+label+'<select data-k="'+k+'">'+opts.map(([v,t])=>'<option value="'+esc(v)+'" '+(v===val?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label>';
+const panel=document.createElement('dialog');
+const launch=document.createElement('div');
+panel.id='gufa';
+panel.setAttribute('aria-label','拾笺');
+launch.id='gufa-entry';
+let page='list',tab=0,limit=40,editing='',editingId='',openDetails=new Set();
+const body=()=>panel.querySelector('.gf-body');
+
+function config(s) {
+    const {prefs:p,tags}=s;
+    const opts=[['','请选择连接配置']];
+    try {for(const profile of get().ConnectionManagerRequestService.getSupportedProfiles()) opts.push([profile.id,profile.name]);} catch {}
+    const levels=p[p.mode].map((n,i)=>input('limit.'+i,
+        'L'+(i+1)+(p.mode==='tokens'?' · 输入 Token':i?' · L'+i+' 条数':' · 楼层数'),n,
+        p.mode==='tokens'?1:i?2:1,10000000)).join('');
+    const prompt=(k,title,base)=>'<h4>'+title+'</h4><textarea data-k="'+k+'" rows="6">'+esc(p[k]||base)+'</textarea>'+button('reset','恢复默认','data-prompt="'+k+'"');
+    const fold=(id,title,content)=>'<details data-fold="'+id+'" '+(openDetails.has(id)?'open':'')+'><summary>'+title+'</summary>'+content+'</details>';
+    return '<div class="gf-config"><section><h3>提取 · '+esc(s.preset)+'</h3>'+
+        ['note','body'].map((k,i)=>'<label>'+(i?'正文标签':'摘要标签')+'<input data-k="'+k+'" value="'+esc(tags[k])+'"></label>').join('')+
+        select('clock','故事时间',p.clock,[['single','正文前写起止'],['split','前后分写'],['off','不添加提示']])+
+        '<small>读取当前预设写出的摘要。时间为可选辅助，缺失时仍能总结。</small>'+
+        check('stripNote','提取成功后移除回复中的摘要',p.stripNote)+'<small>仅处理启用聊天的新回复。保存确认后会从当前回复中删去摘要及其标签，关闭后不会自动还原。</small></section>'+
+        '<section><h3>归档</h3>'+check('auto','自动总结',p.auto)+input('keep','保留 AI 正文回复数',p.keep,1,9999)+
+        input('reserve','总结时保留摘要数',p.reserve,0,9999)+
+        '<small>近期正文以外的楼层先用摘要替代。若每批 12 条、保留 3 条，攒到 15 条时合并最早的 12 条。设为 0 不额外保留。</small>'+
+        check('users','小总结带上我的发言',p.users)+'<small>不抢话预设建议开启。发送 L0 时保留你的发言，合并时只在 L1 加入。</small>'+
+        select('mode','触发方式',p.mode,[['floors','按楼层与条数'],['tokens','按 Token']])+levels+
+        '<div class="gf-tools">'+button('add','＋ 添加层级')+(p[p.mode].length>2?button('minus','移除末层'):'')+'</div>'+
+        '<small>更高层沿用末项。'+(p.mode==='tokens'?'使用酒馆当前分词器估算，可能与总结模型不同。':'开场白不占名额，等完整回合结束。')+'</small></section>'+
+        '<section><h3>总结连接</h3>'+select('profile','酒馆连接',p.profile,opts)+
+        '<small>请在酒馆连接管理器保存可用配置。选择后，待总结材料会发送至对应服务，可能产生费用。</small>'+
+        fold('prompts','编辑总结提示词',prompt('small','小总结',small)+prompt('large','大总结',large)+
+            '<small>默认从 L3 起，无爱心的批次会多留些篇幅，保留重要往来的缘由与回应。自定义大总结提示词后，L2 及以上都按自定义要求写。</small>')+'</section>'+
+        '<section>'+check('recall','决策召回 · 实验',p.recall)+(p.recall?
+            select('judge','决策连接',p.judge,opts)+input('limit','最多召回条数',p.limit,1,20)+
+            input('timeout','超时秒数',p.timeout,1,120)+check('full','允许召回完整正文',p.full)+
+            '<small>使用能返回 JSON 的模型。本轮发言、近期剧情和已压缩的完整逐楼摘要将发送到决策连接。完整正文会额外占用上下文。</small>'+
+            button('test','测试决策连接')+'<p>上次召回 · '+esc(runtime.last||'尚无记录')+'</p>':'')+'</section></div>';
+}
+const range=r=>'#'+r.start+(r.start===r.end?'':' – '+r.end);
+function leafCard(r,s) {
+    const l=r.leaf;
+    const disabled=s.on?'':'disabled';
+    const attrs='data-key="'+r.key+'" '+disabled;
+    const title=l.error?'待补':esc(l.kind)+(l.extracted?' · 已移除标签':'')+
+        (r.eligible?' · '+(r.merged?'已合并':'L0 前情'):' · 保留正文');
+    return '<article class="'+(l.error?'gf-gap':'')+'"><header><b>#'+r.end+'</b><small>'+title+
+        (l.conflict?' · 时间待核对':'')+'</small><span></span>'+
+        button('heart',l.heart?'♥':'♡',attrs+' aria-label="标为重点" title="下次合并时详细记录" aria-pressed="'+!!l.heart+'"')+'</header>'+
+        (l.time?'<small>'+esc(l.time)+'</small>':'')+
+        (editing===r.key?'<textarea id="gf-note" rows="5" placeholder="手动填写这一楼的摘要">'+esc(l.text)+'</textarea><footer>'+
+            button('finish','保存摘要',attrs)+button('back','取消') :
+            '<p>'+esc(l.text||l.error)+'</p><footer>'+button('jump','定位','data-index="'+r.end+'"')+
+            button('retry',l.extracted?'恢复提取值':'重新提取',attrs)+button('edit',l.text?'编辑':'补填',attrs))+'</footer></article>';
+}
+function list(s) {
+    const v=currentView(s), rows=v.rows.filter(r=>r.leaf);
+    const merged=new Set(v.covered);
+    for(const row of rows) row.merged=merged.has(row);
+    const all=tab===0?rows:[...v.byId.values()].filter(n=>tab===1?n.level===1:n.level>=2).sort((a,b)=>a.end-b.end||a.level-b.level);
+    const gaps=rows.filter(r=>r.leaf.error);
+    const ready=mergeable(v.roots,s.prefs.reserve);
+    const levels=[...new Set(ready.filter((n,i)=>!n.level ||
+        (ready[i+1]?.level===n.level && ready[i+1].start===n.end+1)).map(n=>n.level+1))].sort((a,b)=>a-b);
+    const missing=gaps.length?button('gap',gaps.length+' 条待补','data-key="'+gaps[0].key+'"'):'';
+    const cards=all.slice(-limit).reverse().map(n=>tab?
+        '<article><header><b>L'+n.level+' · '+range(n)+'</b><span></span><small>'+(v.roots.includes(n)?'使用中':'已合并')+'</small></header>'+
+        '<p>'+esc(n.text)+'</p><footer>'+button('jump','定位起始楼','data-index="'+n.start+'"')+
+        button('locate','查看来源','data-index="'+n.end+'"')+'</footer></article>':leafCard(n,s)).join('');
+    return '<nav>'+['逐楼摘要','小总结','大总结'].map((t,i)=>button('tab',t,'data-index="'+i+'" aria-pressed="'+(tab===i)+'"')).join('')+'</nav>'+
+        '<div class="gf-tools"><small>'+all.length+' 条</small>'+missing+'<span></span>'+
+        button('export',icon('download')+' 导出 JSON','title="仅导出当前有效记录"')+'</div>'+
+        (s.on?'<div class="gf-tools">'+(runtime.busy?button('stop','停止合并'):levels.map(n=>button('merge','合并到 L'+n,'data-index="'+n+'" title="提前合并一批已离开保留窗口的连续材料"')).join(''))+'</div>':'')+
+        (cards||'<div class="gf-empty">'+icon('book-open')+'<h3>'+(tab?'暂无这一层的总结':s.on?'等下一条故事':'在当前聊天开启记录')+'</h3><p>'+
+        (tab?'已提取的旧楼会先用逐楼摘要，近期保留正文。':s.on?'新回复中的摘要会出现在这里。':'先核对预设标签和总结连接。已有长档不会自动批量处理。')+'</p>'+button('config','查看设置')+'</div>')+
+        (all.length>limit?button('more','显示更早记录'):'');
+}
+function refresh(reset=false) {
+    const s=state();
+    launch.querySelector('small').textContent=s.on?'已启用':'未启用';
+    if(!panel.open) return;
+    if(editingId!==s.id) {
+        editingId=s.id; editing=''; limit=40; reset=true; page='list';tab=0;
+    }
+    const status=panel.querySelector('[role=status]');
+    status.textContent=runtime.status || (!s.id?'请先打开聊天':s.on&&!s.prefs.profile?'已记录新回复 · 选择总结连接后才能合并':s.on?'前情只替换发送内容':'当前聊天已暂停');
+    const wrap=body(), scroll=reset?0:wrap.scrollTop;
+    if(!reset && (editing || (page==='config' && wrap.contains(document.activeElement)))) return;
+    panel.querySelector('.gf-desc').textContent=s.ctx.chatId || '未选聊天';
+    panel.querySelector('.gf-page').innerHTML=button(page==='list'?'config':'list',page==='list'?icon('sliders')+' 设置':icon('book')+' 总结管理');
+    panel.querySelector('.gf-switch').innerHTML=check('enabled','本聊天启用',s.on);
+    wrap.innerHTML=page==='list'?list(s):config(s);
+    wrap.scrollTop=scroll;
+}
+function notify(msg) {
+    runtime.status=msg;
+    panel.querySelector('[role=status]').textContent=msg;
+}
+function download() {
+    const blob=new Blob([JSON.stringify(backup(currentView()),null,2)],{type:'application/json'});
+    const url=URL.createObjectURL(blob), a=document.createElement('a');
+    a.href=url;a.download='拾笺-'+Date.now()+'.json';a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),3000);
+}
+
+function init() {
+    if(document.getElementById(launch.id)) return;
+    const mount=document.querySelector('#extensions_settings2, #extensions_settings');
+    if(!mount) return;
+    launch.innerHTML='<div class="inline-drawer"><div class="inline-drawer-toggle inline-drawer-header"><b>拾笺</b><small></small><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div><div class="inline-drawer-content">'+button('open',icon('book-open')+' 打开拾笺','class="menu_button"')+'</div></div>';
+    mount.append(launch);
+    panel.innerHTML='<div class="gf-frame"><header><div><strong>拾笺</strong><small class="gf-desc"></small></div><span></span><div class="gf-page"></div>'+button('close',icon('xmark'),'aria-label="关闭"')+'</header>'+
+        '<div class="gf-strip"><div class="gf-switch"></div><small role="status"></small></div><div class="gf-body"></div></div>';
+    document.body.append(panel);
+    launch.querySelector('button').onclick=()=>{panel.showModal();refresh(true);};
+    panel.onclose=()=>{editing='';};
+    panel.addEventListener('toggle',e=>{
+        const id=e.target.dataset.fold;
+        if(id) {if(e.target.open) openDetails.add(id); else openDetails.delete(id);}
+    },true);
+    panel.addEventListener('change',event=>{
+        const el=event.target,k=el.dataset.k;
+        if(!k) return;
+        const s=state(),p=s.prefs;
+        if(k==='enabled') {editing='';enable(el.checked);refresh(true);return;}
+        let value=el.type==='checkbox'?el.checked:el.value;
+        if(el.type==='number') {
+            value=Math.min(+el.max,Math.max(+el.min,Math.trunc(Number(value))));
+            el.value=value;
+        }
+        if(k==='note'||k==='body') {
+            value=tagName(value);
+            if(!value || value===s.tags[k==='note'?'body':'note']) {
+                el.value=s.tags[k];notify('请填写两个不同的有效标签名');return;
+            }
+            p.tags[s.tagId]={...s.tags,[k]:value};
+            el.value=value;
+        } else if(k.startsWith('limit.')) p[p.mode][Number(k.slice(6))]=value;
+        else p[k]=value;
+        savePrefs();
+        if(k==='recall') runtime.last='';
+        notify('设置已更新');
+        if(k==='recall'||k==='mode') {el.blur();refresh();}
+    });
+    panel.addEventListener('click',async event=>{
+        const b=event.target.closest('button[data-act]');
+        if(!b) return;
+        const {act,key,index,prompt}=b.dataset;
+        const s=state(),p=s.prefs;
+        if(act==='close') return panel.close();
+        if(act==='export') return download();
+        if(act==='jump') {
+            panel.close();
+            return s.ctx.executeSlashCommandsWithOptions('/chat-jump '+Number(index));
+        }
+        if(act==='merge') return merge(Number(index));
+        if(act==='stop') {cancel();return;}
+        if(act==='test') {
+            if(!p.judge) return notify('请先选择决策连接');
+            b.disabled=true;
+            try {
+                const reply=await bounded(new AbortController(),p.timeout*1000,signal=>request(s.ctx,p.judge,
+                    '请只返回 JSON {"picks":[]}',{query:'你好',candidates:[]},128,signal));
+                if(!Array.isArray(JSON.parse(reply).picks)) throw Error();
+                notify('连接可用，返回了有效格式');
+            } catch {notify('连接失败、超时或返回格式不符');}
+            finally {b.disabled=false;}
+            return;
+        }
+        if(act==='config'||act==='list') {page=act;editing='';}
+        if(act==='tab') {tab=Number(index);limit=40;editing='';}
+        if(act==='more') limit+=40;
+        if(act==='add') {p[p.mode].push(p[p.mode].at(-1));savePrefs();}
+        if(act==='minus') {p[p.mode].pop();savePrefs();}
+        if(act==='reset') {p[prompt]='';savePrefs();}
+        if(act==='heart') return editLeaf(key,'heart');
+        if(act==='retry') {
+            if(s.book.leaves[key]?.text && !confirm('重新提取会替换现有摘要，内容变化时受影响的总结会停用。自动总结开启时可能重新调用模型。继续吗？')) return;
+            return editLeaf(key,'retry');
+        }
+        if(act==='edit') editing=key;
+        if(act==='back') editing='';
+        if(act==='finish') {
+            const value=panel.querySelector('#gf-note').value.trim();
+            if(!value) return notify('请填写摘要');
+            if(s.book.leaves[key]?.text===value) {editing='';refresh(true);return;}
+            if(currentView(s).covered.some(r=>r.key===key) && !confirm('修改后相关总结会停用，开启自动总结时可能重新调用模型。继续吗？')) return;
+            editing=''; editLeaf(key,'save',value);
+        }
+        if(act==='gap'||act==='locate') {
+            tab=0;limit=Number.MAX_SAFE_INTEGER;
+            const target=key||currentView(s).rows.find(r=>r.end===Number(index))?.key;
+            editing=act==='gap'&&s.on?target:'';
+            refresh(true);
+            const node=body().querySelector('[data-key="'+target+'"]')?.closest('article');
+            node?.scrollIntoView({block:'center'});node?.classList.add('gf-highlight');
+            return;
+        }
+        if(page==='config') b.blur();
+        const old=body().scrollTop;
+        refresh(true);
+        if(!['tab','config','list'].includes(act)) body().scrollTop=old;
+        if(editing) panel.querySelector('#gf-note')?.focus();
+    });
+    runtime.refresh=refresh;
+    refresh();
+}
+bind();
+init();
+get().eventSource.on(get().eventTypes.APP_READY,init);

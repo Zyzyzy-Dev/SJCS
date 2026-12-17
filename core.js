@@ -1,0 +1,189 @@
+// Pure chat projection. Never change the host's messages or infer identity from a floor number.
+export const KEY = 'gufa_history_v1';
+export const defaults = () => ({
+    keep: 5, reserve: 3, stripNote: false, mode: 'floors', floors: [20,5,2], tokens: [2000,5000,6000],
+    auto: true, users: false, clock: 'single', profile: '', small: '', large: '',
+    recall: false, judge: '', full: false, limit: 3, timeout: 8, tags: {}, chats: {},
+});
+export const emptyBook = () => ({ enabled: false, leaves: {}, nodes: [] });
+
+export function signature(value) {
+    const s = JSON.stringify(value);
+    let a = 0x811c9dc5, b = 0x19b7a30d;
+    for (let i=0;i<s.length;i++) {
+        a = Math.imul(a ^ s.charCodeAt(i), 16777619);
+        b = Math.imul(b ^ s.charCodeAt(i), 2246822519);
+    }
+    return (a>>>0).toString(36)+'-'+(b>>>0).toString(36)+'-'+s.length;
+}
+
+export function tagName(input) {
+    const name=input.trim().replace(/^<([^<>]+)>(?:\s*<\/\1>)?$/iu,'$1');
+    return validTag(name) && !/^(?:think|thinking|reasoning|script|style|story_time|story_start|story_end)$/i.test(name) ? name : '';
+}
+
+const validTag=name=>/^[\p{L}_][\p{L}\p{N}_.-]{0,63}$/u.test(name);
+function withoutExamples(raw) {
+    const mask=s=>' '.repeat(s.length);
+    return String(raw ?? '').replace(/<!--[\s\S]*?(?:-->|$)/g,mask)
+        .replace(/^[ \t]*([\x60~]{3,})[^\n]*\n[\s\S]*?(?:^[ \t]*\1[ \t]*$|(?![\s\S]))/gm,mask)
+        .replace(/\x60[^\x60\n]*\x60/g,mask)
+        .replace(/<(think(?:ing)?|reasoning|script|style)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi,mask);
+}
+
+function locateBlock(raw, tag, full = false) {
+    if (!tag || !validTag(tag)) return {error:'标签名无效'};
+    // Mask sample delimiters, but slice full prose from the unmodified string.
+    const input = String(raw ?? '');
+    const safe = withoutExamples(input);
+    const pattern = new RegExp('<(/?)'+tag.replaceAll('.', '\\.')+'\\s*>','gi');
+    const hits = [...safe.matchAll(pattern)];
+    if (!hits.length) return {error:'未找到 <'+tag+'>'};
+    if (hits.length>2) return {error:'匹配到多个 <'+tag+'>，请核对'};
+    if (hits.length!==2 || hits[0][1] || !hits[1][1]) return {error:'标签未闭合或顺序有误'};
+    const [open, close] = hits;
+    const text = input.slice(open.index+open[0].length,close.index).trim();
+    if (!text || (!full && /^(?:…+|\.{3,}|示例|摘要内容|此处填写摘要)$/.test(text))) return {error:'内容为空或仅为占位符'};
+    return {text, start:open.index, end:close.index+close[0].length};
+}
+
+export function block(raw, tag, full = false) {
+    const {text,error}=locateBlock(raw,tag,full);
+    return error ? {error} : {text};
+}
+
+// Remove exactly the block selected by extraction. Refuse ambiguous or overlapping body tags.
+export function stripExtracted(raw,tags,expected) {
+    const note=locateBlock(raw,tags.note);
+    if(!note.text || note.text!==expected || !tagName(tags.note) || !tagName(tags.body)) return null;
+    const body=locateBlock(raw,tags.body,true);
+    if(body.error && !body.error.startsWith('未找到')) return null;
+    if(body.text && note.start<body.end && body.start<note.end) return null;
+    const result=raw.slice(0,note.start)+raw.slice(note.end);
+    if(!result.trim() || !withoutExamples(result).replace(/<[^>]*>/g,'').trim()) return null;
+    return result;
+}
+
+export function clockOf(raw, note='') {
+    const range = block(raw,'story_time').text?.split(/[|｜]/).map(x=>x.trim());
+    const pair = [block(raw,'story_start').text,block(raw,'story_end').text];
+    const preset = note.match(/^\s*(?:time|时间)\s*[:：]\s*([^\n]+)/im)?.[1]?.trim();
+    const choices = [range,pair].filter(x=>x?.length===2 && x.every(y=>y && y.length<=90 && !/[<>\n]/.test(y)));
+    const [a,b]=choices[0] ?? [];
+    const time = a ? (a===b ? a : a+' — '+b) : (preset?.length<=160 ? preset : '');
+    const parse = t => {
+        const m=t?.match(/^(\d{4})[年/-](\d{1,2})[月/-](\d{1,2})日?\s+(\d{1,2}):(\d{2})$/);
+        return m ? Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]) : null;
+    };
+    const conflict = (choices.length>1 && choices[0].join()!==choices[1].join()) ||
+        (parse(a)!==null && parse(b)!==null && parse(a)>parse(b));
+    return {time,conflict};
+}
+
+export const source = m => signature([m.name, !!m.is_user, m.send_date, m.swipe_id ?? 0, m.mes]);
+export const usable = m => m && !m.is_system && !m.extra?.tool_invocations && !m.extra?.tool_call_id && m.extra?.type!=='narrator';
+export function capture(book, chat, index, tags, manual, force=false) {
+    const m=chat[index];
+    if(!usable(m) || m.is_user || !m.mes?.trim() || m.mes==='...') return false;
+    const key=source(m), previous=book.leaves[key];
+    if(previous && manual===undefined && !force) return false;
+    const read=block(m.mes,tags.note);
+    const intro=index===0 && !!read.error && read.error.startsWith('未找到');
+    const text=manual?.trim() || read.text || (intro ? block(m.mes,tags.body,true).text || withoutExamples(m.mes).trim() : '');
+    book.leaves[key]={ text, error:text?'':read.error, kind: manual?.trim()?'手填':intro?'开场白':'预设',
+        heart:!!previous?.heart, tags:{...tags}, ...clockOf(m.mes,text) };
+    return true;
+}
+
+// A candidate for replacement must be made entirely from contiguous, currently visible turns.
+export function project(chat,book,keep) {
+    const rows=[], byId=new Map(), seen=new Set(), duplicates=new Set();
+    let pending=[];
+    for(let i=0;i<chat.length;i++) {
+        const m=chat[i];
+        if(!usable(m)) {pending=[]; continue;}
+        if(m.is_user) {pending.push(i); continue;}
+        const key=source(m), leaf=book.leaves[key];
+        const users=pending; pending=[];
+        if(seen.has(key)) duplicates.add(key);
+        seen.add(key);
+        const id='m'+signature([key,users.map(j=>source(chat[j])),leaf?.text,leaf?.time]);
+        const row={key,id,leaf,users,start:users[0]??i,end:i,level:0,text:leaf?.text, time:leaf?.time};
+        rows.push(row);
+    }
+    for (const [i,r] of rows.entries()) {
+        r.eligible=!!r.text && i<rows.length-keep && !duplicates.has(r.key);
+        if(r.eligible) byId.set(r.id,r);
+    }
+    const taken=new Set();
+    for(const n of book.nodes) {
+        if(typeof n?.text!=='string' || !n.text.trim() || !Array.isArray(n.children) || !n.children.length ||
+            !Number.isSafeInteger(n.level) || n.level<1 || (n.level>1 && n.children.length<2)) continue;
+        if(!Array.isArray(n.segments) || !n.segments.length ||
+            n.segments.some(p=>!p?.from || !p.to || typeof p.text!=='string' || !p.text.trim()) ||
+            n.segments.map(p=>p.text).join('\n\n')!==n.text || n.id!=='s'+signature([n.children,n.segments])) continue;
+        const children=n.children.map(id=>byId.get(id));
+        if(children.some((c,i)=>!c || c.level!==n.level-1 || taken.has(c.id) ||
+            (i && children[i-1].end+1!==c.start))) continue;
+        if(byId.has(n.id)) continue;
+        const bounds=children.flatMap(c=>c.level?c.segments:[{from:c.id,to:c.id}]);
+        let offset=0;
+        const complete=n.segments.every(p=>{
+            if(bounds[offset]?.from!==p.from) return false;
+            while(offset<bounds.length && bounds[offset].to!==p.to) offset++;
+            return ++offset<=bounds.length;
+        });
+        if(!complete || offset!==bounds.length) continue;
+        children.forEach(c=>taken.add(c.id));
+        byId.set(n.id,{...n, start:children[0].start,end:children.at(-1).end,parts:children});
+    }
+    const roots=[...byId.values()].filter(n=>!taken.has(n.id)).sort((a,b)=>a.start-b.start);
+    const archives=roots.filter(n=>n.level);
+    const covered=rows.filter(r=>taken.has(r.id));
+    return {rows,roots,archives,covered,byId};
+}
+
+export function material(n,chat,cfg) {
+    if(n.level) return n.text;
+    const users=cfg.users ? n.users.map(j=>'用户发言：'+chat[j].mes).join('\n') : '';
+    return [users,'本楼摘要：'+n.text].filter(Boolean).join('\n');
+}
+export function runs(roots) {
+    const result=[];
+    for(const n of roots) {
+        const prev=result.at(-1)?.at(-1);
+        if(!prev || n.level!==prev.level || n.start!==prev.end+1) result.push([]);
+        result.at(-1).push(n);
+    }
+    return result;
+}
+// Reserve the newest still-unmerged L0 outside the raw window. Keep these roots visible.
+export function mergeable(roots,reserve) {
+    if(!Number.isInteger(reserve) || reserve<=0) return roots;
+    const tail=new Set(roots.filter(n=>!n.level).slice(-reserve));
+    return roots.filter(n=>!tail.has(n));
+}
+export async function nextBatch(view,chat,cfg,count,manualLevel=null) {
+    const mode=cfg.mode, limits=cfg[mode];
+    for(const run of runs(mergeable(view.roots,cfg.reserve))) {
+        const level=run[0].level;
+        if(manualLevel!==null && manualLevel!==level+1) continue;
+        const min=level ? 2 : 1;
+        const threshold=limits[Math.min(level,limits.length-1)];
+        let size=0;
+        for(let i=0;i<run.length;i++) {
+            const n=run[i];
+            size += mode==='tokens' ? await count(material(n,chat,cfg)) : level ? 1 : n.end-Math.max(1,n.start)+1;
+            if(i+1>=min && (size>=threshold || (manualLevel!==null && i===run.length-1)))
+                return run.slice(0,i+1);
+        }
+    }
+    return null;
+}
+
+export function backup(view) {
+    const list=[...view.byId.values()].filter(n=>n.level).map(({parts,...n})=>n);
+    return {format:'gufa-1', date:new Date().toISOString(),
+        leaves:view.rows.filter(r=>r.leaf).map(r=>({id:r.id,start:r.start,end:r.end,...r.leaf})),
+        summaries:list};
+}

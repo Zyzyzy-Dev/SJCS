@@ -1,0 +1,12 @@
+{
+  "display_name": "拾笺",
+  "loading_order": 25,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "css": "style.css",
+  "generate_interceptor": "gufaBeforeGeneration",
+  "author": "Zyzyzy-Dev",
+  "version": "0.2.0-test.3",
+  "homePage": "https://github.com/Zyzyzy-Dev/SJCS"
+}
