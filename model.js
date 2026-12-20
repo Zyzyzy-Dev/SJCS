@@ -143,14 +143,18 @@ export function makeNode(batch,inputs,raw) {
         text:segments.map(p=>p.text).join('\n\n'),time:timeOf(inputs)};
 }
 
-export async function request(ctx,profile,system,data,max,signal) {
+export function messagesFor(system,data,preamble='') {
+    const messages=[{role:'system',content:system},{role:'user',content:JSON.stringify(data)}];
+    if(preamble.trim())messages.unshift({role:'system',content:preamble.trim()});
+    return messages;
+}
+export async function request(ctx,profile,system,data,max,signal,preamble='') {
     if(!profile) throw Error('请先选择酒馆连接配置');
     const service=ctx.ConnectionManagerRequestService;
     if(!service?.getSupportedProfiles().some(p=>p.id===profile)) throw Error('该连接不可用，请检查酒馆连接管理器');
     let result;
     try {
-        result=await service.sendRequest(profile,[{role:'system',content:system},
-            {role:'user',content:JSON.stringify(data)}],max,
+        result=await service.sendRequest(profile,messagesFor(system,data,preamble),max,
             {stream:false,extractData:true,includePreset:false,includeInstruct:false,signal});
     } catch {
         throw Error(signal.aborted?'请求已取消或超时':'请求失败，请检查所选连接、模型和上下文长度');

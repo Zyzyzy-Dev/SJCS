@@ -1,5 +1,6 @@
 import { backup, tagName, mergeable } from './core.js';
-import { small,large,request,bounded } from './model.js';
+import { small,large,request,bounded,summarize,messagesFor } from './model.js';
+import {usesReference,referenceRule} from './reference.js';
 import { bind,state,get,enable,editLeaf,currentView,merge,runtime,savePrefs,cancel } from './host.js';
 
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -16,6 +17,21 @@ launch.id='gufa-entry';
 let page='list',tab=0,limit=40,editing='',editingId='',openDetails=new Set();
 const body=()=>panel.querySelector('.gf-body');
 
+function preview(s){
+    const lines=[
+        '傍晚，南桥因涨水封闭。她借店里的电话给同行的朋友留话，请他明早改到北站碰面，若仍下雨就等她来接。',
+        '入夜后她收到回信，他说已记下新地点，问她是否带伞。她这才发现，背包里多了一把他留下的折伞，伞柄上系着蓝绳。',
+        '次日清晨雨停，桥仍未开放。他依约到了北站，才知道她昨夜没能买到票。两人决定先退掉原定的车票，改坐午后的班车。'
+    ];
+    const batch=lines.map((text,i)=>({id:'sample'+i,level:0,text,leaf:{heart:i===1},users:[i]}));
+    const chat=['换个地方吧。','我带了伞。','改签吧。'].map(mes=>({mes}));
+    let {system,data}=summarize(batch,batch,chat,s.prefs);
+    if(usesReference(s)){
+        system+='\n'+referenceRule;
+        data={参考设定:[['角色描述','示例角色'],['玩家人设','示例人设'],['角色世界书','示例条目']],本批材料:data};
+    }
+    return messagesFor(system,data,s.prefs.preamble).map(m=>'【'+m.role+'】\n'+(m.role==='user'?JSON.stringify(data,null,2):m.content)).join('\n\n');
+}
 function config(s) {
     const {prefs:p,tags}=s;
     const opts=[['','请选择连接配置']];
@@ -23,7 +39,7 @@ function config(s) {
     const levels=p[p.mode].map((n,i)=>input('limit.'+i,
         'L'+(i+1)+(p.mode==='tokens'?' · 输入 Token':i?' · L'+i+' 条数':' · 楼层数'),n,
         p.mode==='tokens'?1:i?2:1,10000000)).join('');
-    const prompt=(k,title,base)=>'<h4>'+title+'</h4><textarea data-k="'+k+'" rows="6">'+esc(p[k]||base)+'</textarea>'+button('reset','恢复默认','data-prompt="'+k+'"');
+    const prompt=(k,title,base)=>'<div class="gf-prompt-head"><h4>'+title+'</h4>'+button('reset','恢复默认','data-prompt="'+k+'"')+'</div><textarea aria-label="'+title+'" data-k="'+k+'" rows="6">'+esc(p[k]||base)+'</textarea>';
     const fold=(id,title,content)=>'<details data-fold="'+id+'" '+(openDetails.has(id)?'open':'')+'><summary>'+title+'</summary>'+content+'</details>';
     return '<div class="gf-config"><section><h3>提取 · '+esc(s.preset)+'</h3>'+
         ['note','body'].map((k,i)=>'<label>'+(i?'正文标签':'摘要标签')+'<input data-k="'+k+'" value="'+esc(tags[k])+'"></label>').join('')+
@@ -39,7 +55,15 @@ function config(s) {
         '<small>更高层沿用末项。'+(p.mode==='tokens'?'使用酒馆当前分词器估算，可能与总结模型不同。':'开场白不占名额，等完整回合结束。')+'</small></section>'+
         '<section><h3>总结连接</h3>'+select('profile','酒馆连接',p.profile,opts)+
         '<small>请在酒馆连接管理器保存可用配置。选择后，待总结材料会发送至对应服务，可能产生费用。</small>'+
-        fold('prompts','编辑总结提示词',prompt('small','小总结',small)+prompt('large','大总结',large)+
+        check('reference','总结时参考角色设定',usesReference(s))+
+        '<small>'+(s.ctx.groupId?'群聊暂不支持此项。':!s.id||!p.profile?'请先打开单人聊天并选择总结连接。':'仅对本聊天和所选连接生效。每层总结会发送角色描述、性格、场景、U 人设，以及角色世界书的常驻和关键词命中条目。可能增加费用。')+'</small>'+
+        fold('prompts','编辑总结提示词',
+            '<div class="gf-prompt-head"><h4>破限提示词 · 可选</h4>'+button('reset','清空','data-prompt="preamble"')+'</div><textarea aria-label="破限提示词" data-k="preamble" rows="3" placeholder="留空不发送。填写后作为总结请求的第一条系统消息。">'+esc(p.preamble)+'</textarea>'+
+            '<small>当前账号共用，仅用于各层总结。</small>'+
+            prompt('small','小总结',small)+
+            '<small>还会附加通用规则、输出格式和适用的爱心要求。默认另有缩写示例与字数建议，自定义后不附加这两项。</small>'+
+            fold('preview','查看完整小总结示例','<small>以下用虚构的三楼材料演示，第二楼已点心。不会读取真实设定或发起请求。</small><pre class="gf-preview">'+esc(preview(s))+'</pre>')+
+            prompt('large','大总结',large)+
             '<small>默认从 L3 起，无爱心的批次会多留些篇幅，保留重要往来的缘由与回应。自定义大总结提示词后，L2 及以上都按自定义要求写。</small>')+'</section>'+
         '<section>'+check('recall','决策召回 · 实验',p.recall)+(p.recall?
             select('judge','决策连接',p.judge,opts)+input('limit','最多召回条数',p.limit,1,20)+
@@ -100,6 +124,8 @@ function refresh(reset=false) {
     panel.querySelector('.gf-page').innerHTML=button(page==='list'?'config':'list',page==='list'?icon('sliders')+' 设置':icon('book')+' 总结管理');
     panel.querySelector('.gf-switch').innerHTML=check('enabled','本聊天启用',s.on);
     wrap.innerHTML=page==='list'?list(s):config(s);
+    const ref=wrap.querySelector('[data-k="reference"]');
+    if(ref)ref.disabled=!!s.ctx.groupId||!s.id||!s.prefs.profile;
     wrap.scrollTop=scroll;
 }
 function notify(msg) {
@@ -138,7 +164,11 @@ function init() {
             value=Math.min(+el.max,Math.max(+el.min,Math.trunc(Number(value))));
             el.value=value;
         }
-        if(k==='note'||k==='body') {
+        if(k==='reference'){
+            if(!s.id||!p.profile||s.ctx.groupId)return;
+            if(value)p.refs[s.id]=p.profile;
+            else delete p.refs[s.id];
+        } else if(k==='note'||k==='body') {
             value=tagName(value);
             if(!value || value===s.tags[k==='note'?'body':'note']) {
                 el.value=s.tags[k];notify('请填写两个不同的有效标签名');return;
@@ -150,7 +180,9 @@ function init() {
         savePrefs();
         if(k==='recall') runtime.last='';
         notify('设置已更新');
-        if(k==='recall'||k==='mode') {el.blur();refresh();}
+        if(k==='recall'||k==='mode'||k==='profile') {el.blur();refresh();}
+        const sample=body().querySelector('.gf-preview');
+        if(sample)sample.textContent=preview(s);
     });
     panel.addEventListener('click',async event=>{
         const b=event.target.closest('button[data-act]');

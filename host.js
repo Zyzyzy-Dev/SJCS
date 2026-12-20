@@ -1,11 +1,14 @@
 import { KEY, emptyBook, defaults, capture, project, nextBatch, source, signature, usable, block, stripExtracted } from './core.js';
 import { clockPrompt, summarize, makeNode, recall, request, bounded } from './model.js';
+import { usesReference, identity, readReference, fitReference } from './reference.js';
 
 export const get=()=>SillyTavern.getContext();
 export function state(ctx=get()) {
     const prefs=ctx.extensionSettings[KEY]??=defaults();
     prefs.reserve??=3;
     prefs.stripNote??=false;
+    prefs.refs??={};
+    prefs.preamble??='';
     const preset=ctx.getPresetManager?.()?.getSelectedPresetName?.() || '通用';
     const tagId=signature([ctx.mainApi,preset]);
     const tags=prefs.tags[tagId] || {note:'meow_FM',body:'content'};
@@ -194,9 +197,13 @@ export async function merge(level=null) {
     if(!prefs.profile) return status('请先在设置中选择总结连接');
     if(ctx.streamingProcessor && !ctx.streamingProcessor.isStopped && !ctx.streamingProcessor.isFinished)
         return status('请等正文生成结束');
-    const epoch=version, stamp=stack(ctx);
-    const valid=()=>version===epoch && state().id===s.id && state().on &&
-        get().chatMetadata[KEY]===book && stack(get())===stamp;
+    const epoch=version, stamp=stack(ctx), profile=prefs.profile, include=usesReference(s);
+    const person=include?identity(ctx):null;
+    const valid=()=>version===epoch && state().id===s.id && state().on && prefs.profile===profile &&
+        get().chatMetadata[KEY]===book && stack(get())===stamp &&
+        (!include || (usesReference(state()) && identity(get())===person));
+    const preamble=prefs.preamble.trim();
+    const warnings=new Set();
     runtime.busy=true;
     let done=0;
     status('正在检查待归档的回合…');
@@ -221,7 +228,7 @@ export async function merge(level=null) {
             }
             let spec=summarize(batch,view.rows,ctx.chat,prefs);
             // Leave room for the model's output. The profile may use a different context window.
-            const estimate=async()=>count(spec.system+'\n'+JSON.stringify(spec.data));
+            const estimate=async()=>count((preamble?preamble+'\n':'')+spec.system+'\n'+JSON.stringify(spec.data));
             const budget=Number(ctx.mainApi==='openai'?ctx.chatCompletionSettings?.openai_max_context:ctx.maxContext)||8192;
             let input=await estimate();
             while(outputLimit(budget,input)<Math.min(60000,Math.max(512,Math.ceil(input*0.75)))) {
@@ -230,11 +237,22 @@ export async function merge(level=null) {
                 spec=summarize(batch,view.rows,ctx.chat,prefs);
                 input=await estimate();
             }
-            const maxOut=outputLimit(budget,input);
             if(!valid()) break;
+            if(include){
+                const refs=await bounded(new AbortController(),15000,()=>readReference(ctx,spec.inputs))
+                    .catch(()=>({parts:[],warnings:['设定读取失败，已只用剧情']}));
+                if(!valid())break;
+                const space=budget-128-Math.min(60000,Math.max(512,Math.ceil(input*0.75)));
+                const fitted=await fitReference(spec,refs,t=>count((preamble?preamble+'\n':'')+t),space);
+                for(const w of fitted.warnings)warnings.add(w);
+                spec=fitted.spec;
+                input=await estimate();
+                if(!valid())break;
+            }
+            const maxOut=outputLimit(budget,input);
             status('正在合并 #'+batch[0].start+'–'+batch.at(-1).end+' → L'+(batch[0].level+1));
             job=new AbortController();
-            const raw=await bounded(job,600000,signal=>request(ctx,prefs.profile,spec.system,spec.data,maxOut,signal));
+            const raw=await bounded(job,600000,signal=>request(ctx,profile,spec.system,spec.data,maxOut,signal,preamble));
             if(!valid()) break;
             const node=makeNode(batch,spec.inputs,raw);
             if(book.nodes.some(n=>n.id===node.id)) throw Error('这批来源已合并，请刷新后核对');
@@ -247,7 +265,7 @@ export async function merge(level=null) {
             if(!saved) throw Error('未能确认保存，仍使用原记录，请检查酒馆连接');
             if(!valid()) break;
             done++;
-            status('完成 '+done+' 次合并');
+            status(['完成 '+done+' 次合并',...warnings].join(' · '));
             if(level!==null) break;
         }
     } catch(e) {

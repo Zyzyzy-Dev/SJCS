@@ -1,7 +1,7 @@
 // Pure chat projection. Never change the host's messages or infer identity from a floor number.
 export const KEY = 'gufa_history_v1';
 export const defaults = () => ({
-    keep: 5, reserve: 3, stripNote: false, mode: 'floors', floors: [20,5,2], tokens: [2000,5000,6000],
+    keep: 5, reserve: 3, stripNote: false, refs:{}, preamble:'', mode: 'floors', floors: [20,5,2], tokens: [2000,5000,6000],
     auto: true, users: false, clock: 'single', profile: '', small: '', large: '',
     recall: false, judge: '', full: false, limit: 3, timeout: 8, tags: {}, chats: {},
 });
