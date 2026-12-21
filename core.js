@@ -1,10 +1,18 @@
 // Pure chat projection. Never change the host's messages or infer identity from a floor number.
 export const KEY = 'gufa_history_v1';
 export const defaults = () => ({
-    keep: 5, reserve: 3, stripNote: false, refs:{}, preamble:'', mode: 'floors', floors: [20,5,2], tokens: [2000,5000,6000],
+    keep: 5, reserve: 3, stripNote: false, refs:{}, preamble:'', mode: 'counts', counts: [10,5,2], tokens: [2000,5000,6000],
     auto: true, users: false, clock: 'single', profile: '', small: '', large: '',
     recall: false, judge: '', full: false, limit: 3, timeout: 8, tags: {}, chats: {},
 });
+// Old L1 settings counted both sides of a turn. Convert once, even in Token mode.
+export function migrateCounts(prefs) {
+    if(!prefs.counts) {
+        const [floors,...rest]=prefs.floors ?? [20,5,2];
+        prefs.counts=[Math.max(1,Math.ceil(floors/2)),...rest];
+    }
+    if(prefs.mode==='floors') prefs.mode='counts';
+}
 export const emptyBook = () => ({ enabled: false, leaves: {}, nodes: [] });
 
 export function signature(value) {
@@ -82,12 +90,39 @@ export function clockOf(raw, note='') {
 
 export const source = m => signature([m.name, !!m.is_user, m.send_date, m.swipe_id ?? 0, m.mes]);
 export const usable = m => m && !m.is_system && !m.extra?.tool_invocations && !m.extra?.tool_call_id && m.extra?.type!=='narrator';
+// A renderer can change status blocks after cleanup. Never match by floor alone.
+const generation = m => signature([m.name,!!m.is_user,m.send_date,m.swipe_id??0,m.gen_started]);
+export function cleanedAnchor(m,tags) {
+    if(m.send_date==null || !m.mes) return null;
+    const body=block(m.mes,tags.body,true).text;
+    return {generation:generation(m),body:signature(body || m.mes.trim())};
+}
+function cleanedIndex(book) {
+    const index=new Map();
+    for(const [key,leaf] of Object.entries(book.leaves)) {
+        if(!leaf.anchor || !leaf.extracted) continue;
+        const id=leaf.anchor.generation;
+        if(!index.has(id)) index.set(id,[]);
+        index.get(id).push(key);
+    }
+    return index;
+}
+function matchCleaned(m,book,index) {
+    const candidates=index.get(generation(m)) || [];
+    const matches=candidates.filter(k=>{
+        const {anchor,tags}=book.leaves[k];
+        return block(m.mes,tags.note).error?.startsWith('未找到') &&
+            cleanedAnchor(m,tags)?.body===anchor.body;
+    });
+    return matches.length===1 ? matches[0] : null;
+}
 export function capture(book, chat, index, tags, manual, force=false) {
     const m=chat[index];
     if(!usable(m) || m.is_user || !m.mes?.trim() || m.mes==='...') return false;
     const key=source(m), previous=book.leaves[key];
     if(previous && manual===undefined && !force) return false;
     const read=block(m.mes,tags.note);
+    if(!manual && !force && read.error?.startsWith('未找到') && matchCleaned(m,book,cleanedIndex(book))) return false;
     const intro=index===0 && !!read.error && read.error.startsWith('未找到');
     const text=manual?.trim() || read.text || (intro ? block(m.mes,tags.body,true).text || withoutExamples(m.mes).trim() : '');
     book.leaves[key]={ text, error:text?'':read.error, kind: manual?.trim()?'手填':intro?'开场白':'预设',
@@ -98,12 +133,14 @@ export function capture(book, chat, index, tags, manual, force=false) {
 // A candidate for replacement must be made entirely from contiguous, currently visible turns.
 export function project(chat,book,keep) {
     const rows=[], byId=new Map(), seen=new Set(), duplicates=new Set();
-    let pending=[];
+    let pending=[],cleaned;
     for(let i=0;i<chat.length;i++) {
         const m=chat[i];
         if(!usable(m)) {pending=[]; continue;}
         if(m.is_user) {pending.push(i); continue;}
-        const key=source(m), leaf=book.leaves[key];
+        const exact=source(m);
+        const key=book.leaves[exact]?.text ? exact : matchCleaned(m,book,cleaned??=cleanedIndex(book)) ?? exact;
+        const leaf=book.leaves[key];
         const users=pending; pending=[];
         if(seen.has(key)) duplicates.add(key);
         seen.add(key);
@@ -173,7 +210,7 @@ export async function nextBatch(view,chat,cfg,count,manualLevel=null) {
         let size=0;
         for(let i=0;i<run.length;i++) {
             const n=run[i];
-            size += mode==='tokens' ? await count(material(n,chat,cfg)) : level ? 1 : n.end-Math.max(1,n.start)+1;
+            size += mode==='tokens' ? await count(material(n,chat,cfg)) : !level && n.end===0 ? 0 : 1;
             if(i+1>=min && (size>=threshold || (manualLevel!==null && i===run.length-1)))
                 return run.slice(0,i+1);
         }

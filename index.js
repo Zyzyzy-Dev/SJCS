@@ -37,7 +37,7 @@ function config(s) {
     const opts=[['','请选择连接配置']];
     try {for(const profile of get().ConnectionManagerRequestService.getSupportedProfiles()) opts.push([profile.id,profile.name]);} catch {}
     const levels=p[p.mode].map((n,i)=>input('limit.'+i,
-        'L'+(i+1)+(p.mode==='tokens'?' · 输入 Token':i?' · L'+i+' 条数':' · 楼层数'),n,
+        'L'+(i+1)+(p.mode==='tokens'?' · 输入 Token':i?' · L'+i+' 条数':'（小总结）· 摘要数'),n,
         p.mode==='tokens'?1:i?2:1,10000000)).join('');
     const prompt=(k,title,base)=>'<div class="gf-prompt-head"><h4>'+title+'</h4>'+button('reset','恢复默认','data-prompt="'+k+'"')+'</div><textarea aria-label="'+title+'" data-k="'+k+'" rows="6">'+esc(p[k]||base)+'</textarea>';
     const fold=(id,title,content)=>'<details data-fold="'+id+'" '+(openDetails.has(id)?'open':'')+'><summary>'+title+'</summary>'+content+'</details>';
@@ -48,11 +48,11 @@ function config(s) {
         check('stripNote','提取成功后移除回复中的摘要',p.stripNote)+'<small>仅处理启用聊天的新回复。保存确认后会从当前回复中删去摘要及其标签，关闭后不会自动还原。</small></section>'+
         '<section><h3>归档</h3>'+check('auto','自动总结',p.auto)+input('keep','保留 AI 正文回复数',p.keep,1,9999)+
         input('reserve','总结时保留摘要数',p.reserve,0,9999)+
-        '<small>近期正文以外的楼层先用摘要替代。若每批 12 条、保留 3 条，攒到 15 条时合并最早的 12 条。设为 0 不额外保留。</small>'+
+        '<small>近期正文之外，再留下这么多条最新摘要，暂不合并。设为 0 不额外保留。</small>'+
         check('users','小总结带上我的发言',p.users)+'<small>不抢话预设建议开启。发送 L0 时保留你的发言，合并时只在 L1 加入。</small>'+
-        select('mode','触发方式',p.mode,[['floors','按楼层与条数'],['tokens','按 Token']])+levels+
+        select('mode','触发方式',p.mode,[['counts','按条数'],['tokens','按 Token']])+levels+
         '<div class="gf-tools">'+button('add','＋ 添加层级')+(p[p.mode].length>2?button('minus','移除末层'):'')+'</div>'+
-        '<small>更高层沿用末项。'+(p.mode==='tokens'?'使用酒馆当前分词器估算，可能与总结模型不同。':'开场白不占名额，等完整回合结束。')+'</small></section>'+
+        '<small>更高层沿用末项。'+(p.mode==='tokens'?'使用酒馆当前分词器估算，可能与总结模型不同。':'首次合并带上开场白，不占摘要数。玩家发言不计数。')+'</small></section>'+
         '<section><h3>总结连接</h3>'+select('profile','酒馆连接',p.profile,opts)+
         '<small>请在酒馆连接管理器保存可用配置。选择后，待总结材料会发送至对应服务，可能产生费用。</small>'+
         check('reference','总结时参考角色设定',usesReference(s))+
@@ -111,7 +111,7 @@ function list(s) {
 }
 function refresh(reset=false) {
     const s=state();
-    launch.querySelector('small').textContent=s.on?'已启用':'未启用';
+    launch.title=s.on?'拾笺 · 已启用':'拾笺 · 未启用';
     if(!panel.open) return;
     if(editingId!==s.id) {
         editingId=s.id; editing=''; limit=40; reset=true; page='list';tab=0;
@@ -141,14 +141,17 @@ function download() {
 
 function init() {
     if(document.getElementById(launch.id)) return;
-    const mount=document.querySelector('#extensions_settings2, #extensions_settings');
+    const mount=document.getElementById('extensionsMenu');
     if(!mount) return;
-    launch.innerHTML='<div class="inline-drawer"><div class="inline-drawer-toggle inline-drawer-header"><b>拾笺</b><small></small><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div><div class="inline-drawer-content">'+button('open',icon('book-open')+' 打开拾笺','class="menu_button"')+'</div></div>';
+    launch.className='list-group-item flex-container flexGap5 interactable';
+    launch.setAttribute('role','button');
+    launch.tabIndex=0;
+    launch.innerHTML='<div aria-hidden="true" class="fa-solid fa-book-open extensionsMenuExtensionButton"></div><span>拾笺</span>';
     mount.append(launch);
     panel.innerHTML='<div class="gf-frame"><header><div><strong>拾笺</strong><small class="gf-desc"></small></div><span></span><div class="gf-page"></div>'+button('close',icon('xmark'),'aria-label="关闭"')+'</header>'+
         '<div class="gf-strip"><div class="gf-switch"></div><small role="status"></small></div><div class="gf-body"></div></div>';
     document.body.append(panel);
-    launch.querySelector('button').onclick=()=>{panel.showModal();refresh(true);};
+    launch.onclick=()=>{panel.showModal();refresh(true);};
     panel.onclose=()=>{editing='';};
     panel.addEventListener('toggle',e=>{
         const id=e.target.dataset.fold;

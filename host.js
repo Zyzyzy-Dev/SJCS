@@ -1,10 +1,11 @@
-import { KEY, emptyBook, defaults, capture, project, nextBatch, source, signature, usable, block, stripExtracted } from './core.js';
+import { KEY, emptyBook, defaults, migrateCounts, capture, cleanedAnchor, project, nextBatch, source, signature, usable, block, stripExtracted } from './core.js';
 import { clockPrompt, summarize, makeNode, recall, request, bounded } from './model.js';
 import { usesReference, identity, readReference, fitReference } from './reference.js';
 
 export const get=()=>SillyTavern.getContext();
 export function state(ctx=get()) {
     const prefs=ctx.extensionSettings[KEY]??=defaults();
+    migrateCounts(prefs);
     prefs.reserve??=3;
     prefs.stripNote??=false;
     prefs.refs??={};
@@ -65,7 +66,7 @@ export function enable(on) {
 
 export function editLeaf(key,action,text) {
     const s=state(), {ctx,book}=s;
-    const i=ctx.chat.findIndex(m=>source(m)===key);
+    const i=currentView(s).rows.find(r=>r.key===key)?.end ?? -1;
     if(!s.on || i<0 || !book.leaves[key]) return status('楼层已变化或未启用');
     cancel();
     if(action==='heart') book.leaves[key].heart=!book.leaves[key].heart;
@@ -80,6 +81,34 @@ export function editLeaf(key,action,text) {
 }
 
 const cleaning=new Set();
+// Leave regex output, widgets, iframes and their event handlers intact. The host
+// may already have hidden the note or stripped its delimiters when sanitizing HTML.
+function removeVisibleNote(index,tags,note,clean) {
+    const root=globalThis.document?.querySelector('#chat .mes[mesid="'+index+'"] .mes_text');
+    if(!root || root.querySelector('textarea') || !root.isConnected) return;
+    const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+    const nodes=[];
+    let text='';
+    for(let n=walk.nextNode();n;n=walk.nextNode()) {
+        if(n.parentElement.closest('script,style,pre,code,iframe,button')) continue;
+        nodes.push({n,start:text.length});
+        text+=n.data;
+    }
+    const compact=s=>s.replace(/\s/g,'');
+    const visible=compact(text), value=compact(note);
+    const tagged='<'+tags.note+'>'+value+'</'+tags.note+'>';
+    const needle=visible.includes(tagged)?tagged:value;
+    const offset=visible.indexOf(needle);
+    if(!needle || offset<0 || offset!==visible.lastIndexOf(needle) || compact(clean).includes(needle)) return;
+    // Delete only the matching characters, never an ancestor or sibling element.
+    const positions=[];
+    for(let i=0;i<text.length;i++) if(!/\s/.test(text[i])) positions.push(i);
+    const from=positions[offset],to=positions[offset+needle.length-1]+1;
+    for(const {n,start} of nodes) {
+        const a=Math.max(0,from-start), b=Math.min(n.length,to-start);
+        if(a<b) n.deleteData(a,b-a);
+    }
+}
 // Confirm the original summary on disk before modifying a new reply. Never edit inactive swipes.
 export async function cleanReply(s,index) {
     const {ctx,book,tags}=s, msg=ctx.chat[index];
@@ -102,7 +131,6 @@ export async function cleanReply(s,index) {
         if(msg.extra?.display_text===before) msg.extra.display_text=after;
         const info=msg.swipe_info?.[swipe]?.extra;
         if(info?.display_text===before) info.display_text=after;
-        try {ctx.updateMessageBlock?.(index,msg);} catch { /* host may not have rendered yet */ }
     };
     cleaning.add(msg);
     try {
@@ -112,22 +140,27 @@ export async function cleanReply(s,index) {
            source(msg)!==key || book.leaves[key]!==leaf || leaf.text!==original ||
            saved?.[0]?.chat_metadata?.[KEY]?.leaves?.[key]?.text!==original ||
            saved[index+1]?.mes!==raw || book.leaves[target]) return false;
-        book.leaves[target]={...leaf,extracted:original};
+        book.leaves[target]={...leaf,extracted:original,anchor:cleanedAnchor({...msg,mes:clean},tags)};
         delete book.leaves[key];
         replace(raw,clean);
         let ok=false;
         try {
             const data=await readBack(s);
-            ok=data?.[index+1]?.mes===clean &&
+            const stored=data?.[index+1];
+            ok=stored?.mes===clean && (!stored.swipes || stored.swipes[swipe]===clean) &&
                 data[0]?.chat_metadata?.[KEY]?.leaves?.[target]?.extracted===original;
         } catch { /* restore below if still current */ }
         if(!ok && intact(clean) && source(msg)===target) {
             book.leaves[key]={...book.leaves[target]};
             delete book.leaves[key].extracted;
+            delete book.leaves[key].anchor;
             delete book.leaves[target];
             replace(clean,raw);
             ctx.saveMetadataDebounced();
             status('未确认清理结果，已恢复当前消息，请核对存档');
+        }
+        if(ok && intact(clean) && source(msg)===target) {
+            try {removeVisibleNote(index,tags,original,clean);} catch { /* saved text is authoritative */ }
         }
         return ok;
     } catch {
@@ -138,20 +171,29 @@ export async function cleanReply(s,index) {
         if(active()) runtime.refresh();
     }
 }
+const pendingClean=new WeakMap();
 function afterResponse(index,newReply=false) {
     const s=state();
     if(!s.on || !Number.isInteger(index)) return;
     if(capture(s.book,s.ctx.chat,index,s.tags)) s.ctx.saveMetadataDebounced();
-    if(newReply && s.prefs.stripNote) {
-        const m=s.ctx.chat[index];
-        if(m) {
-            const key=source(m);
-            // Allow the host to finish synchronizing the current swipe before saving.
-            setTimeout(()=>{
+    const m=s.ctx.chat[index];
+    if(m && s.prefs.stripNote) {
+        const pending=pendingClean.get(m);
+        clearTimeout(pending?.timer);
+        pendingClean.delete(m);
+        const key=source(m), leaf=s.book.leaves[key];
+        const anchor=cleanedAnchor(m,s.tags);
+        const same=pending && pending.note===leaf?.text && pending.tag===s.tags.note &&
+            pending.anchor?.generation===anchor?.generation && pending.anchor?.body===anchor?.body;
+        if((newReply || same) && leaf?.kind==='预设' && leaf.text && !leaf.extracted) {
+            // Wait for the render event and any edits from other extensions to settle.
+            const timer=setTimeout(()=>{
+                pendingClean.delete(m);
                 const now=state();
-                if(now.id===s.id && now.book===s.book && now.ctx.chat[index]===m && source(m)===key)
-                    void cleanReply(now,index);
-            },250);
+                if(now.id===s.id && now.book===s.book && now.ctx.chat[index]===m && source(m)===key &&
+                    now.tags.note===s.tags.note && now.tags.body===s.tags.body) void cleanReply(now,index);
+            },500);
+            pendingClean.set(m,{timer,anchor,note:leaf.text,tag:s.tags.note});
         }
     }
     runtime.refresh();
@@ -365,6 +407,9 @@ export function bind() {
     on('CHAT_CHANGED',changedChat);
     on('GENERATION_STOPPED',()=>lookup?.abort());
     on('MESSAGE_RECEIVED',i=>afterResponse(Number(i),true));
+    on('CHARACTER_MESSAGE_RENDERED',i=>{
+        if(pendingClean.has(get().chat[Number(i)])) afterResponse(Number(i));
+    });
     for(const name of ['MESSAGE_SWIPED','MESSAGE_EDITED','MESSAGE_UPDATED','MESSAGE_SWIPE_DELETED']) on(name,i=>{
         cancel();
         afterResponse(Number(i?.messageId??i));
