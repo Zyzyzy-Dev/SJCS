@@ -1,4 +1,4 @@
-import { KEY, emptyBook, defaults, migrateCounts, capture, cleanedAnchor, prepareAnchors, project, nextBatch, source, signature, usable, block, stripExtracted } from './core.js';
+import { KEY, emptyBook, defaults, migrateCounts, capture, prepareAnchors, project, nextBatch, source, generation, signature, usable, block, stripExtracted } from './core.js';
 import { clockPrompt, summarize, makeNode, recall, request, bounded } from './model.js';
 import { usesReference, identity, readReference, fitReference } from './reference.js';
 
@@ -76,12 +76,19 @@ export function editLeaf(key,action,text) {
     const i=row?.end ?? -1;
     if(!s.on || i<0 || !book.leaves[key]) return status('楼层已变化或未启用');
     cancel();
-    if(action==='heart') book.leaves[key].heart=!book.leaves[key].heart;
-    else if(row.detached || book.leaves[key].extracted) {
-        const leaf=book.leaves[key];
-        if(!leaf.extracted) leaf.presetText??=leaf.text;
-        leaf.text=action==='retry'?(leaf.extracted||leaf.presetText):text;
-        leaf.kind=action==='retry'?'预设':'手填';
+    const leaf=book.leaves[key];
+    if(action==='heart') leaf.heart=!leaf.heart;
+    else if(leaf.text) {
+        if(action==='retry') {
+            const original=leaf.extracted||leaf.presetText;
+            if(!original) return status('没有可恢复的提取值');
+            leaf.text=original;
+            leaf.kind='预设';
+        } else {
+            if(leaf.kind==='预设' && !leaf.extracted) leaf.presetText??=leaf.text;
+            leaf.text=text;
+            leaf.kind='手填';
+        }
     } else capture(book,ctx.chat,i,s.tags,text,true);
     ctx.saveMetadataDebounced();
     status(action==='heart'?'已更新，下次合并时生效':'已更新逐楼摘要');
@@ -89,50 +96,26 @@ export function editLeaf(key,action,text) {
 }
 
 const cleaning=new Set();
-// Leave regex output, widgets, iframes and their event handlers intact. The host
-// may already have hidden the note or stripped its delimiters when sanitizing HTML.
-function removeVisibleNote(index,tags,note,clean) {
-    const root=globalThis.document?.querySelector('#chat .mes[mesid="'+index+'"] .mes_text');
-    if(!root || root.querySelector('textarea') || !root.isConnected) return;
-    const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
-    const nodes=[];
-    let text='';
-    for(let n=walk.nextNode();n;n=walk.nextNode()) {
-        if(n.parentElement.closest('script,style,pre,code,iframe,button')) continue;
-        nodes.push({n,start:text.length});
-        text+=n.data;
-    }
-    const compact=s=>s.replace(/\s/g,'');
-    const visible=compact(text), value=compact(note);
-    const tagged='<'+tags.note+'>'+value+'</'+tags.note+'>';
-    const needle=visible.includes(tagged)?tagged:value;
-    const offset=visible.indexOf(needle);
-    if(!needle || offset<0 || offset!==visible.lastIndexOf(needle) || compact(clean).includes(needle)) return;
-    // Delete only the matching characters, never an ancestor or sibling element.
-    const positions=[];
-    for(let i=0;i<text.length;i++) if(!/\s/.test(text[i])) positions.push(i);
-    const from=positions[offset],to=positions[offset+needle.length-1]+1;
-    for(const {n,start} of nodes) {
-        const a=Math.max(0,from-start), b=Math.min(n.length,to-start);
-        if(a<b) n.deleteData(a,b-a);
-    }
-}
-// Confirm the original summary on disk before modifying a new reply. Never edit inactive swipes.
-export async function cleanReply(s,index) {
+// MESSAGE_RECEIVED is awaited before ST's final render. Finish the transaction
+// here, before other renderers attach their widgets to CHARACTER_MESSAGE_RENDERED.
+export async function cleanReply(s,index,type='normal') {
     const {ctx,book,tags}=s, msg=ctx.chat[index];
-    if(!msg || !s.on || !s.prefs.stripNote || !usable(msg) || msg.is_user) return false;
-    const key=source(msg), leaf=book.leaves[key];
-    if(leaf?.kind!=='预设' || !leaf.text || leaf.extracted || cleaning.has(msg)) return false;
-    const raw=msg.mes, clean=stripExtracted(raw,tags,leaf.text);
+    if(!msg || !s.on || !s.prefs.stripNote || !usable(msg) || msg.is_user || cleaning.has(msg)) return false;
+    const key=currentView(s).rows.find(r=>r.end===index)?.key, leaf=book.leaves[key];
+    if(leaf?.kind!=='预设' || !leaf.text || leaf.extracted) return false;
+    const original=leaf.text, raw=msg.mes, clean=stripExtracted(raw,tags,original);
     if(clean===null) return false;
-    const swipe=msg.swipe_id??0, original=leaf.text;
-    const target=source({...msg,mes:clean});
-    const active=()=>{
+    const swipe=msg.swipe_id??0, previous=msg.swipes?.[swipe], versionId=generation(msg);
+    // A non-streaming swipe has no text yet, and a continuation still has the old text.
+    const appending=['continue','append','appendFinal'].includes(type);
+    if(previous!=null && previous!==raw && !appending) return false;
+    const active=()=> {
         const now=state();
-        return now.id===s.id && now.book===book && now.ctx.chat[index]===msg;
+        return now.id===s.id && now.book===book && now.ctx.chat[index]===msg &&
+            generation(msg)===versionId && book.leaves[key]===leaf;
     };
-    const intact=text=>active() && msg.mes===text && (msg.swipe_id??0)===swipe &&
-        (!msg.swipes || msg.swipes[swipe]===text);
+    const intact=text=>active() && msg.mes===text &&
+        (!msg.swipes || msg.swipes[swipe]===text || (text===raw && msg.swipes[swipe]===previous));
     const replace=(before,after)=>{
         msg.mes=after;
         if(msg.swipes) msg.swipes[swipe]=after;
@@ -142,33 +125,35 @@ export async function cleanReply(s,index) {
     };
     cleaning.add(msg);
     try {
-        if(!intact(raw)) return false;
         const saved=await readBack(s);
         if(!intact(raw) || !state().on || !state().prefs.stripNote || !usable(msg) ||
-           source(msg)!==key || book.leaves[key]!==leaf || leaf.text!==original ||
-           saved?.[0]?.chat_metadata?.[KEY]?.leaves?.[key]?.text!==original ||
-           saved[index+1]?.mes!==raw || book.leaves[target]) return false;
-        book.leaves[target]={...leaf,extracted:original,anchor:cleanedAnchor({...msg,mes:clean},tags)};
-        delete book.leaves[key];
+            leaf.text!==original || leaf.kind!=='预设') return false;
+        if(saved?.[0]?.chat_metadata?.[KEY]?.leaves?.[key]?.text!==original ||
+            saved[index+1]?.mes!==raw) {
+            status('未确认摘要保存，已保留原回复');
+            return false;
+        }
+        // Keep the original leaf and its key: prose edits must not break L1+.
+        leaf.extracted=original;
         replace(raw,clean);
         let ok=false;
         try {
             const data=await readBack(s);
             const stored=data?.[index+1];
             ok=stored?.mes===clean && (!stored.swipes || stored.swipes[swipe]===clean) &&
-                data[0]?.chat_metadata?.[KEY]?.leaves?.[target]?.extracted===original;
+                data[0]?.chat_metadata?.[KEY]?.leaves?.[key]?.extracted===original;
         } catch { /* restore below if still current */ }
-        if(!ok && intact(clean) && source(msg)===target) {
-            book.leaves[key]={...book.leaves[target]};
-            delete book.leaves[key].extracted;
-            book.leaves[key].anchor=leaf.anchor;
-            delete book.leaves[target];
+        if(!ok && intact(clean)) {
+            delete leaf.extracted;
             replace(clean,raw);
             ctx.saveMetadataDebounced();
             status('未确认清理结果，已恢复当前消息，请核对存档');
         }
-        if(ok && intact(clean) && source(msg)===target) {
-            try {removeVisibleNote(index,tags,original,clean);} catch { /* saved text is authoritative */ }
+        if(ok && intact(clean) && ctx.streamingProcessor) {
+            // Streaming has already displayed the last chunk. Use ST's own
+            // Markdown/regex pipeline once, before the render event, even for
+            // notes containing HTML, Markdown or text repeated in the body.
+            try {ctx.updateMessageBlock?.(index,msg);} catch {status('摘要已移除，显示未刷新，请重载聊天');}
         }
         return ok;
     } catch {
@@ -179,30 +164,13 @@ export async function cleanReply(s,index) {
         if(active()) runtime.refresh();
     }
 }
-const pendingClean=new WeakMap();
-function afterResponse(index,newReply=false) {
+async function afterResponse(index,newReply=false,type) {
     const s=state();
     if(!s.on || !Number.isInteger(index)) return;
-    if(capture(s.book,s.ctx.chat,index,s.tags)) s.ctx.saveMetadataDebounced();
-    const m=s.ctx.chat[index];
-    if(m && s.prefs.stripNote) {
-        const pending=pendingClean.get(m);
-        clearTimeout(pending?.timer);
-        pendingClean.delete(m);
-        const key=source(m), leaf=s.book.leaves[key];
-        const anchor=cleanedAnchor(m,s.tags);
-        const same=pending && pending.note===leaf?.text && pending.tag===s.tags.note &&
-            pending.anchor?.generation===anchor?.generation && pending.anchor?.body===anchor?.body;
-        if((newReply || same) && leaf?.kind==='预设' && leaf.text && !leaf.extracted) {
-            // Wait for the render event and any edits from other extensions to settle.
-            const timer=setTimeout(()=>{
-                pendingClean.delete(m);
-                const now=state();
-                if(now.id===s.id && now.book===s.book && now.ctx.chat[index]===m && source(m)===key &&
-                    now.tags.note===s.tags.note && now.tags.body===s.tags.body) void cleanReply(now,index);
-            },500);
-            pendingClean.set(m,{timer,anchor,note:leaf.text,tag:s.tags.note});
-        }
+    const captured=capture(s.book,s.ctx.chat,index,s.tags);
+    if(captured) s.ctx.saveMetadataDebounced();
+    if(newReply && s.prefs.stripNote && type!=='first_message') {
+        await cleanReply(s,index,type);
     }
     runtime.refresh();
     schedule();
@@ -409,18 +377,33 @@ function blockForRecent(m,tags) {
     return block(m.mes,tags.body,true).text||'';
 }
 
+export function installClockRegex(ctx=get()) {
+    const prefs=ctx.extensionSettings[KEY]??=defaults();
+    if(prefs.clockRegexInstalled) return;
+    const scripts=ctx.extensionSettings.regex??=[];
+    if(!Array.isArray(scripts)) return;
+    const id='79086a9a-2b39-42c4-b29a-51f179f1df2a';
+    const scriptName='拾笺 · 隐藏故事时间戳';
+    const findRegex=/<(story_time|story_start|story_end)\s*>[^<>]*<\/\1\s*>/gi.toString();
+    if(!scripts.some(r=>r?.id===id || r?.scriptName===scriptName ||
+        (r?.findRegex===findRegex && r.markdownOnly && r.placement?.includes(2) && r.replaceString===''))) {
+        scripts.push({id,scriptName,findRegex,replaceString:'',trimStrings:[],placement:[2],
+            disabled:false,markdownOnly:true,promptOnly:false,runOnEdit:true,substituteRegex:0,
+            minDepth:null,maxDepth:null});
+    }
+    prefs.clockRegexInstalled=true;
+    ctx.saveSettingsDebounced();
+}
+
 export function bind() {
     const {eventSource:bus,eventTypes:ev}=get();
     const on=(name,fn)=>{ if(ev[name]) bus.on(ev[name],fn); };
     on('CHAT_CHANGED',changedChat);
     on('GENERATION_STOPPED',()=>lookup?.abort());
-    on('MESSAGE_RECEIVED',i=>afterResponse(Number(i),true));
-    on('CHARACTER_MESSAGE_RENDERED',i=>{
-        if(pendingClean.has(get().chat[Number(i)])) afterResponse(Number(i));
-    });
+    on('MESSAGE_RECEIVED',(i,type)=>afterResponse(Number(i),true,type));
     for(const name of ['MESSAGE_SWIPED','MESSAGE_EDITED','MESSAGE_UPDATED','MESSAGE_SWIPE_DELETED']) on(name,i=>{
         cancel();
-        afterResponse(Number(i?.messageId??i));
+        return afterResponse(Number(i?.messageId??i));
     });
     for(const name of ['MESSAGE_DELETED','MESSAGE_SENT']) on(name,()=>{cancel();runtime.refresh();});
     on('GENERATION_ENDED',()=>{if(state().on) schedule();});

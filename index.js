@@ -1,7 +1,7 @@
 import { backup, tagName, mergeable } from './core.js';
 import { small,large,request,bounded,summarize,messagesFor } from './model.js';
 import {usesReference,referenceRule} from './reference.js';
-import { bind,state,get,enable,editLeaf,currentView,merge,runtime,savePrefs,cancel } from './host.js';
+import { bind,state,get,enable,editLeaf,currentView,merge,runtime,savePrefs,cancel,installClockRegex } from './host.js';
 
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icon=name=>'<i aria-hidden="true" class="fa-solid fa-'+name+'"></i>';
@@ -44,8 +44,8 @@ function config(s) {
     return '<div class="gf-config"><section><h3>提取 · '+esc(s.preset)+'</h3>'+
         ['note','body'].map((k,i)=>'<label>'+(i?'正文标签':'摘要标签')+'<input data-k="'+k+'" value="'+esc(tags[k])+'"></label>').join('')+
         select('clock','故事时间',p.clock,[['single','正文前写起止'],['split','前后分写'],['off','不添加提示']])+
-        '<small>读取当前预设写出的摘要。时间为可选辅助，缺失时仍能总结。</small>'+
-        check('stripNote','提取成功后移除回复中的摘要',p.stripNote)+'<small>仅处理启用聊天的新回复。保存确认后会从当前回复中删去摘要及其标签，关闭后不会自动还原。</small></section>'+
+        '<small>时间可选。在酒馆全局正则中停用「拾笺 · 隐藏故事时间戳」即可显示时间。</small>'+
+        check('stripNote','提取成功后移除回复中的摘要',p.stripNote)+'<small>仅处理新回复。确认摘要已保存后，删除回复中的摘要和标签，关闭后不会自动还原。编辑正文不会改动已保存的摘要，请在「逐楼摘要」中修改。</small></section>'+
         '<section><h3>归档</h3>'+check('auto','自动总结',p.auto)+input('keep','保留 AI 正文回复数',p.keep,1,9999)+
         input('reserve','总结时保留摘要数',p.reserve,0,9999)+
         '<small>近期正文之外，再留下这么多条最新摘要，暂不合并。设为 0 不额外保留。</small>'+
@@ -76,7 +76,7 @@ function leafCard(r,s) {
     const l=r.leaf;
     const disabled=s.on?'':'disabled';
     const attrs='data-key="'+r.key+'" '+disabled;
-    const saved=r.detached || l.extracted;
+    const saved=l.extracted || l.presetText;
     const title=l.error?'待补':esc(l.kind)+(l.extracted?' · 已移除标签':r.detached?' · 已保留摘要':'')+
         (r.eligible?' · '+(r.merged?'已合并':'L0 前情'):' · 保留正文');
     return '<article class="'+(l.error?'gf-gap':'')+'"><header><b>#'+r.end+'</b><small>'+title+
@@ -86,7 +86,7 @@ function leafCard(r,s) {
         (editing===r.key?'<textarea id="gf-note" rows="5" placeholder="手动填写这一楼的摘要">'+esc(l.text)+'</textarea><footer>'+
             button('finish','保存摘要',attrs)+button('back','取消') :
             '<p>'+esc(l.text||l.error)+'</p><footer>'+button('jump','定位','data-index="'+r.end+'"')+
-            button('retry',saved?'恢复提取值':'重新提取',attrs)+button('edit',l.text?'编辑':'补填',attrs))+'</footer></article>';
+            (!l.text || (saved && saved!==l.text)?button('retry',saved?'恢复提取值':'重新提取',attrs):'')+button('edit',l.text?'编辑':'补填',attrs))+'</footer></article>';
 }
 function list(s) {
     const v=currentView(s), rows=v.rows.filter(r=>r.leaf);
@@ -221,7 +221,7 @@ function init() {
         if(act==='reset') {p[prompt]='';savePrefs();}
         if(act==='heart') return editLeaf(key,'heart');
         if(act==='retry') {
-            if(s.book.leaves[key]?.text && !confirm('重新提取会替换现有摘要，内容变化时受影响的总结会停用。自动总结开启时可能重新调用模型。继续吗？')) return;
+            if(s.book.leaves[key]?.text && !confirm('恢复最初提取的摘要会替换当前修改，相关总结会停用。自动总结开启时可能重新调用模型。继续吗？')) return;
             return editLeaf(key,'retry');
         }
         if(act==='edit') editing=key;
@@ -251,6 +251,7 @@ function init() {
     runtime.refresh=refresh;
     refresh();
 }
+installClockRegex();
 bind();
 init();
 get().eventSource.on(get().eventTypes.APP_READY,init);

@@ -91,16 +91,11 @@ export function clockOf(raw, note='') {
 
 export const source = m => signature([m.name, !!m.is_user, m.send_date, m.swipe_id ?? 0, m.mes]);
 export const usable = m => m && !m.is_system && !m.extra?.tool_invocations && !m.extra?.tool_call_id && m.extra?.type!=='narrator';
-// Track the same reply even when a player removes the note in ST's editor.
-const generation = m => signature([m.name,!!m.is_user,m.send_date,m.swipe_id??0,m.gen_started]);
-const removed=note=>note.empty || note.error?.startsWith('未找到');
-export function cleanedAnchor(m,tags,note=locateBlock(m.mes,tags.note)) {
-    if(m.send_date==null || !m.mes) return null;
-    const raw=note.start===undefined ? m.mes : m.mes.slice(0,note.start)+m.mes.slice(note.end);
-    const body=block(raw,tags.body,true).text;
-    return {generation:generation(m),body:signature(body || raw.trim())};
-}
-function cleanedIndex(book) {
+// A generation owns its L0. Only ST's version metadata, never the edited prose,
+// identifies it. Keep the original leaf key so parent summaries remain valid.
+export const generation = m => signature([m.name,!!m.is_user,m.send_date,m.swipe_id??0,m.gen_started]);
+const anchorFor=m=>m.send_date==null ? null : {generation:generation(m)};
+function generationIndex(book) {
     const index=new Map();
     for(const [key,leaf] of Object.entries(book.leaves)) {
         if(!leaf.anchor || !leaf.text) continue;
@@ -110,14 +105,18 @@ function cleanedIndex(book) {
     }
     return index;
 }
-function matchCleaned(m,book,index) {
-    const candidates=index.get(generation(m)) || [];
-    const matches=candidates.filter(k=>{
-        const {anchor,tags}=book.leaves[k];
-        const note=locateBlock(m.mes,tags.note);
-        return removed(note) && cleanedAnchor(m,tags,note)?.body===anchor.body;
-    });
-    return matches.length===1 ? matches[0] : null;
+function recordKey(m,book,index,exact=source(m)) {
+    const direct=book.leaves[exact];
+    const id=generation(m);
+    const keys=index.get(id);
+    if(keys?.length===1) return keys[0];
+    if(keys?.length>1) {
+        // Multiple historic edits captured by older versions. Only follow an
+        // unambiguous selection remembered while the original was still visible.
+        const primary=keys.filter(k=>book.leaves[k].anchor.primary);
+        if(primary.length===1) return primary[0];
+    }
+    return direct?.anchor && direct.anchor.generation!==id ? signature([exact,id]) : exact;
 }
 
 // Pre-test.6 saved no anchor for a reply with its note still attached. For a
@@ -127,7 +126,7 @@ function legacyMatch(m,key,leaf,length) {
     const tag=leaf.tags.note;
     const chunk='<'+tag+'>'+leaf.text+'</'+tag+'>';
     const extra=Number(key.split('-')[2])-length-(JSON.stringify(chunk).length-2);
-    if(![0,2,4].includes(extra) || !removed(locateBlock(m.mes,tag))) return false;
+    if(![0,2,4].includes(extra) || !block(m.mes,tag).error?.startsWith('未找到')) return false;
     const pad='\n'.repeat(extra/2);
     const variants=new Set([chunk+pad,pad+chunk]);
     if(extra===4) variants.add('<'+tag+'>\n'+leaf.text+'\n</'+tag+'>');
@@ -143,14 +142,29 @@ function legacyMatch(m,key,leaf,length) {
 }
 export function prepareAnchors(book,chat) {
     const gaps=[];
+    const old=generationIndex(book);
     for(const m of chat) {
         if(!usable(m) || m.is_user || !m.mes) continue;
         const key=source(m),leaf=book.leaves[key];
-        if(!leaf || leaf.anchor || !leaf.tags?.note) continue;
+        const id=generation(m),versions=old.get(id);
+        // test.6 sometimes recorded multiple edits of one candidate. Preserve
+        // the record it was displaying before switching to generation identity.
+        if(versions?.length>1 && !versions.some(k=>book.leaves[k].anchor.primary)) {
+            const matches=versions.includes(key)?[key]:versions.filter(k=>{
+                const {tags,anchor}=book.leaves[k];
+                const note=locateBlock(m.mes,tags.note);
+                if(!note.empty && !note.error?.startsWith('未找到')) return false;
+                const raw=note.empty?m.mes.slice(0,note.start)+m.mes.slice(note.end):m.mes;
+                return anchor.body===signature(block(raw,tags.body,true).text || raw.trim());
+            });
+            if(matches.length===1) book.leaves[matches[0]].anchor.primary=true;
+        }
+        if(!leaf || !leaf.tags?.note) continue;
+        if(leaf.anchor) continue;
         if(leaf.error?.startsWith('未找到')) gaps.push([m,Number(key.split('-')[2])]);
         else if(leaf.text) {
             const note=locateBlock(m.mes,leaf.tags.note);
-            if(note.text || leaf.extracted) leaf.anchor=cleanedAnchor(m,leaf.tags,note);
+            if(note.text || leaf.extracted || leaf.kind==='手填') leaf.anchor=anchorFor(m);
             if(note.text && leaf.kind==='手填') leaf.presetText=note.text;
         }
     }
@@ -160,7 +174,7 @@ export function prepareAnchors(book,chat) {
         const matched=candidates.filter(([key,l])=>legacyMatch(m,key,l,length));
         if(matched.length===1) {
             const leaf=matched[0][1];
-            leaf.anchor=cleanedAnchor(m,leaf.tags);
+            leaf.anchor=anchorFor(m);
         }
     }
 }
@@ -168,18 +182,17 @@ export function prepareAnchors(book,chat) {
 export function capture(book, chat, index, tags, manual, force=false) {
     const m=chat[index];
     if(!usable(m) || m.is_user || !m.mes?.trim() || m.mes==='...') return false;
-    const key=source(m), previous=book.leaves[key];
-    if(previous && manual===undefined && !force) return false;
+    const key=recordKey(m,book,generationIndex(book)), previous=book.leaves[key];
+    if(previous && !force && (manual===undefined || (previous.text && previous.anchor))) return false;
     const read=locateBlock(m.mes,tags.note);
-    if(!manual && !force && removed(read) && matchCleaned(m,book,cleanedIndex(book))) return false;
     const intro=index===0 && !!read.error && read.error.startsWith('未找到');
     const text=manual?.trim() || read.text || (intro ? block(m.mes,tags.body,true).text || withoutExamples(m.mes).trim() : '');
     book.leaves[key]={ text, error:text?'':read.error, kind: manual?.trim()?'手填':intro?'开场白':'预设',
         heart:!!previous?.heart, tags:{...tags}, ...clockOf(m.mes,text) };
-    if(read.text) {
+    if(read.text || manual?.trim()) {
         const leaf=book.leaves[key];
-        leaf.anchor=cleanedAnchor(m,tags,read);
-        if(leaf.kind==='手填') leaf.presetText=read.text;
+        leaf.anchor=anchorFor(m);
+        if(read.text && leaf.kind==='手填') leaf.presetText=read.text;
     }
     return true;
 }
@@ -187,19 +200,19 @@ export function capture(book, chat, index, tags, manual, force=false) {
 // A candidate for replacement must be made entirely from contiguous, currently visible turns.
 export function project(chat,book,keep) {
     const rows=[], byId=new Map(), seen=new Set(), duplicates=new Set();
-    let pending=[],cleaned;
+    const index=generationIndex(book);
+    let pending=[];
     for(let i=0;i<chat.length;i++) {
         const m=chat[i];
         if(!usable(m)) {pending=[]; continue;}
         if(m.is_user) {pending.push(i); continue;}
-        const exact=source(m);
-        const key=book.leaves[exact]?.text ? exact : matchCleaned(m,book,cleaned??=cleanedIndex(book)) ?? exact;
+        const exact=source(m), key=recordKey(m,book,index,exact);
         const leaf=book.leaves[key];
         const users=pending; pending=[];
         if(seen.has(key)) duplicates.add(key);
         seen.add(key);
         const id='m'+signature([key,users.map(j=>source(chat[j])),leaf?.text,leaf?.time]);
-        const row={key,id,leaf,detached:key!==exact,users,start:users[0]??i,end:i,level:0,text:leaf?.text, time:leaf?.time};
+        const row={key,id,leaf,detached:!!leaf?.text && key!==exact,users,start:users[0]??i,end:i,level:0,text:leaf?.text, time:leaf?.time};
         rows.push(row);
     }
     for (const [i,r] of rows.entries()) {
