@@ -1,7 +1,8 @@
 import { backup, tagName, mergeable } from './core.js';
 import { small,large,request,bounded,summarize,messagesFor } from './model.js';
 import {usesReference,referenceRule} from './reference.js';
-import { bind,state,get,enable,editLeaf,currentView,merge,runtime,savePrefs,cancel,installClockRegex } from './host.js';
+import { bind,state,get,enable,editLeaf,currentView,merge,runtime,savePrefs,cancel,installClockRegex,deleteSummary } from './host.js';
+import { mountPicker,ruleName } from './picker.js';
 import { refreshFloors } from './floor.js';
 
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -15,7 +16,7 @@ const launch=document.createElement('div');
 panel.id='gufa';
 panel.setAttribute('aria-label','拾笺');
 launch.id='gufa-entry';
-let page='list',tab=0,limit=40,editing='',editingId='',openDetails=new Set();
+let page='list',tab=0,limit=40,editing='',editingId='',openDetails=new Set(),sampleKey='',presetId='';
 const body=()=>panel.querySelector('.gf-body');
 
 function preview(s){
@@ -43,7 +44,9 @@ function config(s) {
     const prompt=(k,title,base)=>'<div class="gf-prompt-head"><h4>'+title+'</h4>'+button('reset','恢复默认','data-prompt="'+k+'"')+'</div><textarea aria-label="'+title+'" data-k="'+k+'" rows="6">'+esc(p[k]||base)+'</textarea>';
     const fold=(id,title,content)=>'<details data-fold="'+id+'" '+(openDetails.has(id)?'open':'')+'><summary>'+title+'</summary>'+content+'</details>';
     return '<div class="gf-config"><section><h3>提取 · '+esc(s.preset)+'</h3>'+
-        ['note','body'].map((k,i)=>'<label>'+(i?'正文标签':'摘要标签')+'<input data-k="'+k+'" value="'+esc(tags[k])+'"></label>').join('')+
+        '<label>摘要标签<input data-k="note" value="'+esc(tags.note)+'"></label>'+
+        fold('fields','高级 · 提取范围　<small>当前'+esc(ruleName(s.rule))+'</small>','<div class="gf-picker"></div>')+
+        '<label>正文标签<input data-k="body" value="'+esc(tags.body)+'"></label>'+
         select('clock','故事时间',p.clock,[['single','正文前写起止'],['split','前后分写'],['off','不添加提示']])+
         '<small>时间可选。在酒馆全局正则中停用「拾笺 · 隐藏故事时间戳」即可显示时间。</small>'+
         check('stripNote','提取成功后移除回复中的摘要',p.stripNote)+'<small>仅处理新回复。确认摘要已保存后，删除回复中的摘要和标签，关闭后不会自动还原。编辑正文不会改动已保存的摘要。</small>'+
@@ -79,15 +82,17 @@ function leafCard(r,s) {
     const disabled=s.on?'':'disabled';
     const attrs='data-key="'+r.key+'" '+disabled;
     const saved=l.extracted || l.presetText;
-    const title=l.error?'待补':esc(l.kind)+(l.extracted?' · 已移除标签':r.detached?' · 已保留摘要':'')+
-        (r.eligible?' · '+(r.merged?'已合并':'L0 前情'):' · 保留正文');
+    const title=l.error?'待补':esc(l.kind)+(l.extracted||l.stripped?' · 已移除标签':r.detached?' · 已保留摘要':'')+
+        (r.eligible?' · '+(r.merged?'已合并':r.held?'已释放':'L0 前情'):' · 保留正文');
     return '<article class="'+(l.error?'gf-gap':'')+'"><header><b>#'+r.end+'</b><small>'+title+
         (l.conflict?' · 时间待核对':'')+'</small><span></span>'+
         button('heart',l.heart?'♥':'♡',attrs+' aria-label="标为重点" title="下次合并时详细记录" aria-pressed="'+!!l.heart+'"')+'</header>'+
         (l.time?'<small>'+esc(l.time)+'</small>':'')+
         (editing===r.key?'<textarea id="gf-note" rows="5" placeholder="手动填写这一楼的摘要">'+esc(l.text)+'</textarea><footer>'+
             button('finish','保存摘要',attrs)+button('back','取消') :
-            '<p>'+esc(l.text||l.error)+'</p><footer>'+button('jump','定位','data-index="'+r.end+'"')+
+            '<p>'+esc(l.text||l.error)+'</p>'+(l.review?'<small class="gf-warning">已完整提取，请核对摘要格式。</small>':'')+
+            '<footer>'+button('jump','定位','data-index="'+r.end+'"')+
+            (l.kind==='预设'&&l.text?button('choose',l.review?'重新选择':'提取范围',attrs):'')+
             (!l.text || (saved && saved!==l.text)?button('retry',saved?'恢复提取值':'重新提取',attrs):'')+button('edit',l.text?'编辑':'补填',attrs))+'</footer></article>';
 }
 function list(s) {
@@ -101,16 +106,38 @@ function list(s) {
         (ready[i+1]?.level===n.level && ready[i+1].start===n.end+1)).map(n=>n.level+1))].sort((a,b)=>a-b);
     const missing=gaps.length?button('gap',gaps.length+' 条待补','data-key="'+gaps[0].key+'"'):'';
     const cards=all.slice(-limit).reverse().map(n=>tab?
-        '<article><header><b>L'+n.level+' · '+range(n)+'</b><span></span><small>'+(v.roots.includes(n)?'使用中':'已合并')+'</small></header>'+
+        '<article><header><b>L'+n.level+' · '+range(n)+'</b><span></span><small>'+(n.held?'已释放':v.roots.includes(n)?'使用中':'已合并')+'</small></header>'+
         '<p>'+esc(n.text)+'</p><footer>'+button('jump','定位起始楼','data-index="'+n.start+'"')+
-        button('locate','查看来源','data-index="'+n.end+'"')+'</footer></article>':leafCard(n,s)).join('');
+        button('locate','查看来源','data-index="'+n.end+'"')+
+        (s.on && v.roots.includes(n)?button('delete-summary','删除总结','data-key="'+esc(n.id)+'" '+(runtime.busy?'disabled':'')):'')+
+        '</footer></article>':leafCard(n,s)).join('');
     return '<nav>'+['逐楼摘要','小总结','大总结'].map((t,i)=>button('tab',t,'data-index="'+i+'" aria-pressed="'+(tab===i)+'"')).join('')+'</nav>'+
         '<div class="gf-tools"><small>'+all.length+' 条</small>'+missing+'<span></span>'+
         button('export',icon('download')+' 导出 JSON','title="仅导出当前有效记录"')+'</div>'+
         (s.on?'<div class="gf-tools">'+(runtime.busy?button('stop','停止合并'):levels.map(n=>button('merge','合并到 L'+n,'data-index="'+n+'" title="提前合并一批已离开保留窗口的连续材料"')).join(''))+'</div>':'')+
+        (v.roots.some(n=>n.held)?'<small>已释放的记录不会自动重建。点「合并到」可从低到高按原范围重建，优先处理最早可用的一组。</small>':'')+
+        (tab && all.some(n=>!v.roots.includes(n))?'<small>要删除已合并的总结，请先在「大总结」删除包含它的上层总结。</small>':'')+
         (cards||'<div class="gf-empty">'+icon('book-open')+'<h3>'+(tab?'暂无这一层的总结':s.on?'等下一条故事':'在当前聊天开启记录')+'</h3><p>'+
         (tab?'已提取的旧楼会先用逐楼摘要，近期保留正文。':s.on?'新回复中的摘要会出现在这里。':'先核对预设标签和总结连接。已有长档不会自动批量处理。')+'</p>'+button('config','查看设置')+'</div>')+
         (all.length>limit?button('more','显示更早记录'):'');
+}
+function showPicker() {
+    const root=body().querySelector('details[open] .gf-picker');
+    if(!root || root.firstChild) return;
+    mountPicker(root,state(),sampleKey,()=>{
+        sampleKey='';
+        openDetails.delete('fields');
+        refresh(true);
+    });
+}
+function choose(key) {
+    const s=state();
+    if(!s.on || !currentView(s).rows.some(r=>r.key===key)) return;
+    editingId=s.id;presetId=s.tagId;editing='';page='config';sampleKey=key;
+    openDetails.add('fields');
+    if(!panel.open) panel.showModal();
+    refresh(true);
+    body().querySelector('[data-fold=fields]').scrollIntoView({block:'start'});
 }
 function refresh(reset=false) {
     const s=state();
@@ -118,8 +145,9 @@ function refresh(reset=false) {
     launch.title=s.on?'拾笺 · 已启用':'拾笺 · 未启用';
     if(!panel.open) return;
     if(editingId!==s.id) {
-        editingId=s.id; editing=''; limit=40; reset=true; page='list';tab=0;
+        editingId=s.id; editing=''; sampleKey=''; limit=40; reset=true; page='list';tab=0;
     }
+    if(presetId!==s.tagId) {presetId=s.tagId;sampleKey='';reset=true;}
     const status=panel.querySelector('[role=status]');
     status.textContent=runtime.status || (!s.id?'请先打开聊天':s.on&&!s.prefs.profile?'已记录新回复 · 选择总结连接后才能合并':s.on?'前情只替换发送内容':'当前聊天已暂停');
     const wrap=body(), scroll=reset?0:wrap.scrollTop;
@@ -128,6 +156,7 @@ function refresh(reset=false) {
     panel.querySelector('.gf-page').innerHTML=button(page==='list'?'config':'list',page==='list'?icon('sliders')+' 设置':icon('book')+' 总结管理');
     panel.querySelector('.gf-switch').innerHTML=check('enabled','本聊天启用',s.on);
     wrap.innerHTML=page==='list'?list(s):config(s);
+    showPicker();
     const ref=wrap.querySelector('[data-k="reference"]');
     if(ref)ref.disabled=!!s.ctx.groupId||!s.id||!s.prefs.profile;
     wrap.scrollTop=scroll;
@@ -156,10 +185,16 @@ function init() {
         '<div class="gf-strip"><div class="gf-switch"></div><small role="status"></small></div><div class="gf-body"></div></div>';
     document.body.append(panel);
     launch.onclick=()=>{panel.showModal();refresh(true);};
-    panel.onclose=()=>{editing='';};
+    panel.onclose=()=>{editing='';sampleKey='';body().querySelector('.gf-picker')?.replaceChildren();};
+    runtime.choose=choose;
     panel.addEventListener('toggle',e=>{
         const id=e.target.dataset.fold;
+        if(!panel.contains(e.target)) return;
         if(id) {if(e.target.open) openDetails.add(id); else openDetails.delete(id);}
+        if(id==='fields') {
+            if(e.target.open) showPicker();
+            else {sampleKey='';e.target.querySelector('.gf-picker').replaceChildren();}
+        }
     },true);
     panel.addEventListener('change',event=>{
         const el=event.target,k=el.dataset.k;
@@ -180,6 +215,10 @@ function init() {
             if(!value || value===s.tags[k==='note'?'body':'note']) {
                 el.value=s.tags[k];notify('请填写两个不同的有效标签名');return;
             }
+            if(k==='note' && value!==s.tags.note) {
+                if(p.rules) delete p.rules[s.tagId];
+                sampleKey='';
+            }
             p.tags[s.tagId]={...s.tags,[k]:value};
             el.value=value;
         } else if(k.startsWith('limit.')) p[p.mode][Number(k.slice(6))]=value;
@@ -188,7 +227,7 @@ function init() {
         if(k==='floorPanel') refreshFloors();
         if(k==='recall') runtime.last='';
         notify('设置已更新');
-        if(k==='recall'||k==='mode'||k==='profile') {el.blur();refresh();}
+        if(k==='recall'||k==='mode'||k==='profile'||k==='note') {el.blur();refresh(true);}
         const sample=body().querySelector('.gf-preview');
         if(sample)sample.textContent=preview(s);
     });
@@ -204,6 +243,14 @@ function init() {
             return s.ctx.executeSlashCommandsWithOptions('/chat-jump '+Number(index));
         }
         if(act==='merge') return merge(Number(index));
+        if(act==='choose') return choose(key);
+        if(act==='delete-summary') {
+            const node=currentView(s).archives.find(n=>n.id===key);
+            if(node && confirm('删除 L'+node.level+' 总结（'+range(node)+'）？\n将重新使用 '+node.children.length+
+                ' 条'+(node.level===1?'逐楼摘要':'L'+(node.level-1)+' 总结')+'，下层内容会保留。删除后需手动合并才能重建。'))
+                await deleteSummary(key,s.book);
+            return;
+        }
         if(act==='stop') {cancel();return;}
         if(act==='test') {
             if(!p.judge) return notify('请先选择决策连接');
@@ -217,7 +264,7 @@ function init() {
             finally {b.disabled=false;}
             return;
         }
-        if(act==='config'||act==='list') {page=act;editing='';}
+        if(act==='config'||act==='list') {page=act;editing='';sampleKey='';}
         if(act==='tab') {tab=Number(index);limit=40;editing='';}
         if(act==='more') limit+=40;
         if(act==='add') {p[p.mode].push(p[p.mode].at(-1));savePrefs();}
@@ -225,7 +272,7 @@ function init() {
         if(act==='reset') {p[prompt]='';savePrefs();}
         if(act==='heart') return editLeaf(key,'heart');
         if(act==='retry') {
-            if(s.book.leaves[key]?.text && !confirm('恢复最初提取的摘要会替换当前修改，相关总结会停用。自动总结开启时可能重新调用模型。继续吗？')) return;
+            if(s.book.leaves[key]?.text && !confirm('恢复旧版保存的提取值会替换当前摘要，已有总结保持不变。继续吗？')) return;
             return editLeaf(key,'retry');
         }
         if(act==='edit') editing=key;
@@ -234,7 +281,6 @@ function init() {
             const value=panel.querySelector('#gf-note').value.trim();
             if(!value) return notify('请填写摘要');
             if(s.book.leaves[key]?.text===value) {editing='';refresh(true);return;}
-            if(currentView(s).covered.some(r=>r.key===key) && !confirm('修改后相关总结会停用，开启自动总结时可能重新调用模型。继续吗？')) return;
             editing=''; editLeaf(key,'save',value);
         }
         if(act==='gap'||act==='locate') {

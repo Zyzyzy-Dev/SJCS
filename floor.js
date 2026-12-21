@@ -1,4 +1,4 @@
-import { currentView, editLeaf, state } from './host.js';
+import { currentView, editLeaf, state, runtime } from './host.js';
 
 // The editor is a sibling of .mes_text. ST can freely replace, copy and format
 // the message without including the notes or treating them as its own editor.
@@ -18,6 +18,8 @@ svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:
 .toggle[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
 .note{border-top:1px solid #414b60;padding:10px 14px 13px}
 p{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;line-height:1.8}
+.scope{font-size:13px;color:#ffcab3;background:#323b50;margin-top:8px}
+.warning{color:#ffcab3;font-size:13px}
 textarea{width:100%;resize:vertical;font:inherit;color:inherit;background:#161c29;border:1px solid #57637b;border-radius:8px;padding:9px;display:block;min-height:100px;max-height:45dvh}
 footer{gap:6px;margin-top:8px;justify-content:flex-end;flex-wrap:wrap}
 .save{background:#ffcab3;color:#212536;font-weight:600;padding-inline:13px}
@@ -31,7 +33,8 @@ const card='<style>'+css+'</style><section><header>'+
     icon('M6 3h12v18l-6-4-6 4Z')+'拾笺<span class="preview"></span>'+icon('M6 9l6 6 6-6')+'</button>'+
     '<button type="button" class="heart" title="标为重点" aria-label="标为重点">'+icon('M12 21 3.5 12.6C-2 6 6-1 12 6c6-7 14 0 8.5 6.6Z')+'</button>'+
     '<button type="button" class="edit" title="编辑摘要" aria-label="编辑摘要">'+icon('M15 5l4 4M4 20l4.5-1L21 6.5a2 2 0 0 0 0-3l-.5-.5a2 2 0 0 0-3 0L5 15.5Z')+'</button></header>'+
-    '<div class="note" hidden><p></p><div class="editor" hidden>'+
+    '<div class="note" hidden><div class="warning" hidden>摘要已完整提取，请核对格式。</div><p></p>'+
+    '<button class="scope" type="button">设置提取范围</button><div class="editor" hidden>'+
     '<textarea aria-label="楼层摘要" placeholder="填写这一楼的摘要"></textarea>'+
     '<footer><small role="status"></small><button type="button" class="cancel">取消</button>'+
     '<button type="button" class="save">保存摘要</button></footer></div></div></section>';
@@ -81,6 +84,7 @@ function mount(text,s,row) {
     const q=selector=>root.querySelector(selector);
     const toggle=q('.toggle'),preview=q('.preview'),heart=q('.heart'),edit=q('.edit');
     const note=q('.note'),content=q('p'),editor=q('.editor'),area=q('textarea'),status=q('small');
+    const scope=q('.scope'),warning=q('.warning');
     const {key,end:floor}=row, book=s.book, id=s.id;
     let current,base,merged=false;
     function expand(show) {
@@ -88,12 +92,13 @@ function mount(text,s,row) {
         toggle.setAttribute('aria-expanded',String(show));
         toggle.setAttribute('aria-label',show?'收起摘要':'展开摘要');
         preview.textContent=show?[current.time,merged?'已合并':'',current.kind].filter(Boolean).join(' · '):
-            (current.text || '待补填 · '+current.error);
+            (current.review?'请核对格式 · ':'')+(current.text || '待补填 · '+current.error);
     }
     function editing(on) {
         content.hidden=on;
         editor.hidden=!on;
         edit.hidden=on;
+        scope.hidden=on || current.kind!=='预设' || !current.text;
         status.textContent='';
         if(on) {
             base=current.text;
@@ -117,7 +122,6 @@ function mount(text,s,row) {
         if(!value) {status.textContent='请填写摘要';return;}
         if(value===r.leaf.text) return editing(false);
         if(r.leaf.text!==base) {status.textContent='摘要已在别处修改，请先核对';return;}
-        if(r.merged && !confirm('修改后相关总结会停用，开启自动总结时可能重新调用模型。继续吗？')) return;
         editLeaf(key,'save',value);
         editing(false);
     }
@@ -132,12 +136,16 @@ function mount(text,s,row) {
     toggle.onclick=()=>expand(note.hidden);
     edit.onclick=()=>{if(active()) editing(true);};
     heart.onclick=()=>{if(active()) editLeaf(key,'heart');};
+    scope.onclick=()=>{if(active()) runtime.choose(key);};
     q('.cancel').onclick=()=>editing(false);
     q('.save').onclick=save;
     const panel={book,key,floor,update(r,isMerged){
         current=r.leaf;
         merged=isMerged;
         content.textContent=current.text || current.error;
+        warning.hidden=!current.review;
+        scope.hidden=!editor.hidden || current.kind!=='预设' || !current.text;
+        scope.textContent=current.review?'重新选择提取范围':'设置提取范围';
         heart.setAttribute('aria-pressed',String(!!current.heart));
         edit.title=current.text?'编辑摘要':'补填摘要';
         edit.setAttribute('aria-label',edit.title);

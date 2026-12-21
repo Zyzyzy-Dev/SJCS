@@ -1,4 +1,5 @@
-import { KEY, emptyBook, defaults, migrateCounts, capture, prepareAnchors, project, nextBatch, source, generation, signature, usable, block, stripExtracted } from './core.js';
+import { KEY, emptyBook, defaults, migrateCounts, capture, prepareAnchors, project, nextBatch, source, generation, signature, usable, block, stripExtracted, preserveLeaf, removeArchive, clearHold, clockOf } from './core.js';
+import { selectFields } from './fields.js';
 import { clockPrompt, summarize, makeNode, recall, request, bounded } from './model.js';
 import { usesReference, identity, readReference, fitReference } from './reference.js';
 
@@ -22,7 +23,7 @@ export function state(ctx=get()) {
         prepareAnchors(book,ctx.chat);
         prepared.add(book);
     }
-    return {ctx,prefs,tags,preset,tagId,book,id,on};
+    return {ctx,prefs,tags,preset,tagId,rule:prefs.rules?.[tagId],book,id,on};
 }
 export const runtime={status:'',last:'',busy:false,refresh:()=>{}};
 let version=0,job,lookup,scheduled;
@@ -63,7 +64,7 @@ export function enable(on) {
     ctx.chatMetadata[KEY]=book;
     prefs.chats[id]=on;
     book.enabled=on;
-    if(on && ctx.chat.length===1) capture(book,ctx.chat,0,s.tags);
+    if(on && ctx.chat.length===1) capture(book,ctx.chat,0,s.tags,undefined,false,s);
     savePrefs();
     ctx.saveMetadataDebounced();
     runtime.last='';
@@ -77,33 +78,121 @@ export function editLeaf(key,action,text) {
     if(!s.on || i<0 || !book.leaves[key]) return status('楼层已变化或未启用');
     cancel();
     const leaf=book.leaves[key];
+    const wasEmpty=!leaf.text;
     if(action==='heart') leaf.heart=!leaf.heart;
     else if(leaf.text) {
+        preserveLeaf(book,key,row);
         if(action==='retry') {
             const original=leaf.extracted||leaf.presetText;
             if(!original) return status('没有可恢复的提取值');
             leaf.text=original;
             leaf.kind='预设';
         } else {
-            if(leaf.kind==='预设' && !leaf.extracted) leaf.presetText??=leaf.text;
             leaf.text=text;
             leaf.kind='手填';
         }
-    } else capture(book,ctx.chat,i,s.tags,text,true);
+        delete leaf.review;
+    } else capture(book,ctx.chat,i,s.tags,text,true,s);
     ctx.saveMetadataDebounced();
     status(action==='heart'?'已更新，下次合并时生效':'已更新逐楼摘要');
-    if(action!=='heart' && book.leaves[key].text) schedule();
+    if(wasEmpty && action!=='heart' && book.leaves[key].text) schedule();
 }
 
 const cleaning=new Set();
+// Read a sample on demand. An already filtered L0 is not a substitute for its
+// source format, and the player may have independently edited the visible reply.
+export function sampleFor(s,key) {
+    if(!s.on) return;
+    const rows=currentView(s).rows;
+    for(let i=rows.length-1;i>=0;i--) {
+        const r=rows[i], l=r.leaf;
+        if(key && r.key!==key) continue;
+        if(!l?.text || l.kind!=='预设' || l.tags?.note!==s.tags.note || (l.preset && l.preset!==s.tagId)) continue;
+        if(!key && !l.preset) continue;
+        const raw=l.filtered ? (!r.detached && block(s.ctx.chat[r.end].mes,s.tags.note).text) : l.text;
+        if(!raw || (!key && s.rule?.shape && !l.review && selectFields(raw,s.rule).mismatch)) continue;
+        return {raw,key:r.key,end:r.end,text:l.text,review:!!l.review};
+    }
+}
+
+export function saveRule(previous,rule,sample,apply) {
+    const s=state();
+    if(s.tagId!==previous.tagId || s.tags.note!==previous.tags.note || previous.id!==s.id ||
+        s.rule!==previous.rule) throw Error('预设或设置已变化，请重新打开提取范围');
+    if(apply && (rule?.waiting || !sample)) throw Error('请先选择实际摘要');
+    if(sample && (apply || sample.review)) {
+        const fresh=sampleFor(s,sample.key);
+        if(cleaning.size || s.book!==previous.book || !fresh || fresh.end!==sample.end ||
+           fresh.raw!==sample.raw || fresh.text!==sample.text) throw Error('这一楼正在保存或已变化，请重新选择');
+        const leaf=s.book.leaves[sample.key];
+        if(apply) {
+            const result=selectFields(fresh.raw,rule);
+            if(result.mismatch) throw Error('所选内容无效，请核对这一楼');
+            const row=currentView(s).rows.find(r=>r.key===sample.key);
+            preserveLeaf(s.book,sample.key,row);
+            const msg=s.ctx.chat[row.end];
+            const clock=clockOf(msg.mes,result.text);
+            // Keep the independent story clock, even if the player removed
+            // that tag after extraction. Drop a deselected inline time field.
+            if(!leaf.time || leaf.time===clockOf('',fresh.raw).time || clock.time)
+                Object.assign(leaf,clock);
+            leaf.text=result.text;
+            if(rule) leaf.filtered=true;
+            else delete leaf.filtered;
+            // Applying to a legacy record replaces its text, including its old backup.
+            if(leaf.extracted) leaf.stripped=true;
+            delete leaf.extracted;
+            delete leaf.presetText;
+            leaf.preset=s.tagId;
+        }
+        delete leaf.review;
+        s.ctx.saveMetadataDebounced();
+    }
+    const rules=s.prefs.rules??={};
+    if(rule) rules[s.tagId]=rule;
+    else delete rules[s.tagId];
+    savePrefs();
+    status(rule?.waiting?'下一条将完整提取，收到后可重新选择':apply?'已应用到第 '+sample.end+' 楼和新摘要':'已保存，从下一条摘要生效');
+}
+
+export async function deleteSummary(id,expected) {
+    const s=state(), {ctx,book}=s;
+    const previous={nodes:book.nodes,holds:book.holds};
+    if(runtime.busy || cleaning.size) return status('正在保存或合并，请稍后再删除');
+    if(!s.on || book!==expected || !removeArchive(book,currentView(s),id))
+        return status('总结已变化，请刷新后核对');
+    cancel();
+    runtime.busy=true;
+    status('正在保存删除结果…');
+    try {
+        const stored=(await readBack(s))?.[0]?.chat_metadata?.[KEY];
+        if(!Array.isArray(stored?.nodes) || stored.nodes.some(n=>n.id===id) ||
+           signature(stored.holds??[])!==signature(book.holds??[])) throw Error();
+        if(state().book===book) status('总结已删除，已释放的记录可手动合并');
+    } catch {
+        if(state().book===book) {
+            book.nodes=previous.nodes;
+            if(previous.holds) book.holds=previous.holds;
+            else delete book.holds;
+            ctx.saveMetadataDebounced();
+            status('未能确认删除，已在本地恢复原总结，请检查酒馆连接');
+        }
+    } finally {
+        runtime.busy=false;
+        runtime.refresh();
+    }
+}
+
 // MESSAGE_RECEIVED is awaited before ST's final render. Finish the transaction
 // here, before other renderers attach their widgets to CHARACTER_MESSAGE_RENDERED.
 export async function cleanReply(s,index,type='normal') {
     const {ctx,book,tags}=s, msg=ctx.chat[index];
     if(!msg || !s.on || !s.prefs.stripNote || !usable(msg) || msg.is_user || cleaning.has(msg)) return false;
     const key=currentView(s).rows.find(r=>r.end===index)?.key, leaf=book.leaves[key];
-    if(leaf?.kind!=='预设' || !leaf.text || leaf.extracted) return false;
-    const original=leaf.text, raw=msg.mes, clean=stripExtracted(raw,tags,original);
+    if(leaf?.kind!=='预设' || !leaf.text || leaf.extracted || leaf.stripped) return false;
+    const original=leaf.text, raw=msg.mes, note=block(raw,tags.note).text;
+    if(!note || (leaf.filtered ? (!s.rule || selectFields(note,s.rule).text!==original) : note!==original)) return false;
+    const clean=stripExtracted(raw,tags,note);
     if(clean===null) return false;
     const swipe=msg.swipe_id??0, previous=msg.swipes?.[swipe], versionId=generation(msg);
     // A non-streaming swipe has no text yet, and a continuation still has the old text.
@@ -134,17 +223,18 @@ export async function cleanReply(s,index,type='normal') {
             return false;
         }
         // Keep the original leaf and its key: prose edits must not break L1+.
-        leaf.extracted=original;
+        leaf.stripped=true;
         replace(raw,clean);
         let ok=false;
         try {
             const data=await readBack(s);
             const stored=data?.[index+1];
             ok=stored?.mes===clean && (!stored.swipes || stored.swipes[swipe]===clean) &&
-                data[0]?.chat_metadata?.[KEY]?.leaves?.[key]?.extracted===original;
+                data[0]?.chat_metadata?.[KEY]?.leaves?.[key]?.stripped===true &&
+                data[0]?.chat_metadata?.[KEY]?.leaves?.[key]?.text===original;
         } catch { /* restore below if still current */ }
         if(!ok && intact(clean)) {
-            delete leaf.extracted;
+            delete leaf.stripped;
             replace(clean,raw);
             ctx.saveMetadataDebounced();
             status('未确认清理结果，已恢复当前消息，请核对存档');
@@ -167,12 +257,14 @@ export async function cleanReply(s,index,type='normal') {
 async function afterResponse(index,newReply=false,type) {
     const s=state();
     if(!s.on || !Number.isInteger(index)) return;
-    const captured=capture(s.book,s.ctx.chat,index,s.tags);
+    const captured=capture(s.book,s.ctx.chat,index,s.tags,undefined,false,s);
     if(captured) s.ctx.saveMetadataDebounced();
     if(newReply && s.prefs.stripNote && type!=='first_message') {
         await cleanReply(s,index,type);
     }
-    runtime.refresh();
+    if(captured && s.rule && currentView(s).rows.find(r=>r.end===index)?.leaf?.review && state().book===s.book)
+        status('第 '+index+' 楼已完整提取，请核对提取范围');
+    else runtime.refresh();
     schedule();
 }
 function schedule() {
@@ -201,7 +293,8 @@ async function readBack(s) {
 }
 async function verify(s,node) {
     const saved=(await readBack(s))?.[0]?.chat_metadata?.[KEY];
-    return saved?.nodes?.some(n=>n.id===node.id && n.text===node.text);
+    return saved?.nodes?.some(n=>n.id===node.id && n.text===node.text) &&
+        signature(saved.holds??[])===signature(s.book.holds??[]);
 }
 
 export function outputLimit(context,input) {
@@ -250,6 +343,7 @@ export async function merge(level=null) {
             const budget=Number(ctx.mainApi==='openai'?ctx.chatCompletionSettings?.openai_max_context:ctx.maxContext)||8192;
             let input=await estimate();
             while(outputLimit(budget,input)<Math.min(60000,Math.max(512,Math.ceil(input*0.75)))) {
+                if(batch.some(n=>n.held)) throw Error('待重新合并的整组材料超出窗口，请调大总结上下文');
                 if(batch.length<=(batch[0].level?2:1)) throw Error('材料超出当前酒馆窗口估算，已保留原记录');
                 batch=batch.slice(0,-1);
                 spec=summarize(batch,view.rows,ctx.chat,prefs);
@@ -275,10 +369,15 @@ export async function merge(level=null) {
             const node=makeNode(batch,spec.inputs,raw);
             if(book.nodes.some(n=>n.id===node.id)) throw Error('这批来源已合并，请刷新后核对');
             unconfirmed.add(node.id);
+            const holds=book.holds;
             book.nodes.push(node);
+            if(batch.some(n=>n.held)) clearHold(book,batch,node);
             let saved=false;
             try { saved=await verify(s,node); } catch { /* fail open */ }
-            if(!saved) book.nodes=book.nodes.filter(n=>n!==node);
+            if(!saved) {
+                book.nodes=book.nodes.filter(n=>n!==node);
+                book.holds=holds;
+            }
             unconfirmed.delete(node.id);
             if(!saved) throw Error('未能确认保存，仍使用原记录，请检查酒馆连接');
             if(!valid()) break;

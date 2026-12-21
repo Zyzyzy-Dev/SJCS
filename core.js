@@ -1,3 +1,5 @@
+import { selectFields } from './fields.js';
+
 // Pure chat projection. Never change the host's messages or infer identity from a floor number.
 export const KEY = 'gufa_history_v1';
 export const defaults = () => ({
@@ -164,8 +166,7 @@ export function prepareAnchors(book,chat) {
         if(leaf.error?.startsWith('未找到')) gaps.push([m,Number(key.split('-')[2])]);
         else if(leaf.text) {
             const note=locateBlock(m.mes,leaf.tags.note);
-            if(note.text || leaf.extracted || leaf.kind==='手填') leaf.anchor=anchorFor(m);
-            if(note.text && leaf.kind==='手填') leaf.presetText=note.text;
+            if(note.text || leaf.extracted || leaf.stripped || leaf.kind==='手填') leaf.anchor=anchorFor(m);
         }
     }
     if(!gaps.length) return;
@@ -179,22 +180,39 @@ export function prepareAnchors(book,chat) {
     }
 }
 
-export function capture(book, chat, index, tags, manual, force=false) {
+export function capture(book, chat, index, tags, manual, force=false, options={}) {
     const m=chat[index];
     if(!usable(m) || m.is_user || !m.mes?.trim() || m.mes==='...') return false;
     const key=recordKey(m,book,generationIndex(book)), previous=book.leaves[key];
     if(previous && !force && (manual===undefined || (previous.text && previous.anchor))) return false;
     const read=locateBlock(m.mes,tags.note);
     const intro=index===0 && !!read.error && read.error.startsWith('未找到');
-    const text=manual?.trim() || read.text || (intro ? block(m.mes,tags.body,true).text || withoutExamples(m.mes).trim() : '');
+    const pick=read.text && !manual?.trim() ? selectFields(read.text,options.rule?.waiting?undefined:options.rule) : null;
+    const text=manual?.trim() || pick?.text || (intro ? block(m.mes,tags.body,true).text || withoutExamples(m.mes).trim() : '');
     book.leaves[key]={ text, error:text?'':read.error, kind: manual?.trim()?'手填':intro?'开场白':'预设',
         heart:!!previous?.heart, tags:{...tags}, ...clockOf(m.mes,text) };
     if(read.text || manual?.trim()) {
         const leaf=book.leaves[key];
         leaf.anchor=anchorFor(m);
-        if(read.text && leaf.kind==='手填') leaf.presetText=read.text;
+        if(options.tagId) leaf.preset=options.tagId;
+        if(pick && options.rule) {
+            if(pick.mismatch || options.rule.waiting) leaf.review=true;
+            else leaf.filtered=true;
+        }
     }
     return true;
+}
+
+// Before editing a recorded L0, retain its test.8 identifier, not its old text.
+// Bind that identifier to this candidate AND the exact preceding user turns.
+export function preserveLeaf(book,key,row) {
+    const leaf=book.leaves[key];
+    if(leaf?.text && row?.key===key && row.leaf===leaf && row.turn && !leaf.archiveLink)
+        leaf.archiveLink={turn:row.turn,id:row.id};
+}
+
+function holds(book) {
+    return Array.isArray(book.holds) ? book.holds.filter(h=>typeof h?.id==='string' && Array.isArray(h.children) && h.children.length) : [];
 }
 
 // A candidate for replacement must be made entirely from contiguous, currently visible turns.
@@ -211,8 +229,12 @@ export function project(chat,book,keep) {
         const users=pending; pending=[];
         if(seen.has(key)) duplicates.add(key);
         seen.add(key);
-        const id='m'+signature([key,users.map(j=>source(chat[j])),leaf?.text,leaf?.time]);
-        const row={key,id,leaf,detached:!!leaf?.text && key!==exact,users,start:users[0]??i,end:i,level:0,text:leaf?.text, time:leaf?.time};
+        const userSources=users.map(j=>source(chat[j])), turn=signature([key,userSources]);
+        const link=leaf?.archiveLink;
+        const id=link?.turn && typeof link.id==='string' && link.id.startsWith('m')
+            ? (link.turn===turn ? link.id : 'm.'+turn)
+            : 'm'+signature([key,userSources,leaf?.text,leaf?.time]);
+        const row={key,id,turn,leaf,detached:!!leaf?.text && key!==exact,users,start:users[0]??i,end:i,level:0,text:leaf?.text, time:leaf?.time};
         rows.push(row);
     }
     for (const [i,r] of rows.entries()) {
@@ -242,9 +264,44 @@ export function project(chat,book,keep) {
         byId.set(n.id,{...n, start:children[0].start,end:children.at(-1).end,parts:children});
     }
     const roots=[...byId.values()].filter(n=>!taken.has(n.id)).sort((a,b)=>a.start-b.start);
+    // A deleted summary releases exactly one sibling group. A missing child
+    // (e.g. another deleted level or a swipe) must not pull in a neighbouring turn.
+    for(const h of holds(book)) {
+        const group=h.children.map(id=>taken.has(id)?null:byId.get(id));
+        const ready=group.every((n,i)=>n && (!i || (n.level===group[i-1].level && n.start===group[i-1].end+1)));
+        for(const n of group) if(n) {
+            n.held=true;
+            n.holdId=h.id;
+            n.holdReady=ready;
+        }
+    }
     const archives=roots.filter(n=>n.level);
     const covered=rows.filter(r=>taken.has(r.id));
     return {rows,roots,archives,covered,byId};
+}
+
+export function removeArchive(book,view,id) {
+    const root=view.archives.find(n=>n.id===id);
+    if(!root || !book.nodes.some(n=>n?.id===id)) return false;
+    book.nodes=book.nodes.filter(n=>n?.id!==id);
+    book.holds=[...holds(book).filter(h=>h.id!==id),{id,children:[...root.children]}];
+    return true;
+}
+
+// Rebuilding L1 may change its identifier. Reconnect it to the waiting L2
+// group so rebuilding L2 and then L3 still uses the original floor boundaries.
+export function clearHold(book,batch,node=book.nodes.at(-1)) {
+    const id=batch[0]?.holdId;
+    if(!id || !node?.id || node.children?.length!==batch.length) return false;
+    const groups=holds(book), group=groups.find(h=>h.id===id);
+    if(!group || group.children.length!==batch.length ||
+        group.children.some((child,i)=>child!==batch[i].id || child!==node.children[i])) return false;
+    const rest=groups.filter(h=>h!==group).map(h=>({
+        id:h.id,children:h.children.map(c=>c===id?node.id:c)
+    }));
+    if(rest.length) book.holds=rest;
+    else delete book.holds;
+    return true;
 }
 
 export function material(n,chat,cfg) {
@@ -263,13 +320,17 @@ export function runs(roots) {
 }
 // Reserve the newest still-unmerged L0 outside the raw window. Keep these roots visible.
 export function mergeable(roots,reserve) {
-    if(!Number.isInteger(reserve) || reserve<=0) return roots;
-    const tail=new Set(roots.filter(n=>!n.level).slice(-reserve));
-    return roots.filter(n=>!tail.has(n));
+    const tail=new Set(Number.isInteger(reserve) && reserve>0 ? roots.filter(n=>!n.level && !n.held).slice(-reserve) : []);
+    return roots.filter(n=>n.held ? n.holdReady : !tail.has(n));
 }
 export async function nextBatch(view,chat,cfg,count,manualLevel=null) {
+    const ready=mergeable(view.roots,cfg.reserve);
+    if(manualLevel!==null) {
+        const first=ready.find(n=>n.held && n.level+1===manualLevel);
+        if(first) return ready.filter(n=>n.holdId===first.holdId);
+    }
     const mode=cfg.mode, limits=cfg[mode];
-    for(const run of runs(mergeable(view.roots,cfg.reserve))) {
+    for(const run of runs(ready.filter(n=>!n.held))) {
         const level=run[0].level;
         if(manualLevel!==null && manualLevel!==level+1) continue;
         const min=level ? 2 : 1;
@@ -286,7 +347,7 @@ export async function nextBatch(view,chat,cfg,count,manualLevel=null) {
 }
 
 export function backup(view) {
-    const list=[...view.byId.values()].filter(n=>n.level).map(({parts,...n})=>n);
+    const list=[...view.byId.values()].filter(n=>n.level).map(({parts,held,holdId,holdReady,...n})=>n);
     return {format:'gufa-1', date:new Date().toISOString(),
         leaves:view.rows.filter(r=>r.leaf).map(r=>({id:r.id,start:r.start,end:r.end,...r.leaf})),
         summaries:list};
