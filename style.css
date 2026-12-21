@@ -1,3 +1,6 @@
+/* Keep the native swipe arrow and counter clear of the editor buttons. */
+#chat .mes.last_mes .gufa-floor,
+body.swipeAllMessages #chat .mes .gufa-floor{margin-right:40px}
 #gufa{
     --ink:#f2f4fc;
     --paper:#1c2130;

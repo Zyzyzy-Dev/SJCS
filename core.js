@@ -2,7 +2,7 @@
 export const KEY = 'gufa_history_v1';
 export const defaults = () => ({
     keep: 5, reserve: 3, stripNote: false, refs:{}, preamble:'', mode: 'counts', counts: [10,5,2], tokens: [2000,5000,6000],
-    auto: true, users: false, clock: 'single', profile: '', small: '', large: '',
+    auto: true, users: false, floorPanel: false, clock: 'single', profile: '', small: '', large: '',
     recall: false, judge: '', full: false, limit: 3, timeout: 8, tags: {}, chats: {},
 });
 // Old L1 settings counted both sides of a turn. Convert once, even in Token mode.
