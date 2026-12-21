@@ -1,8 +1,9 @@
-import { KEY, emptyBook, defaults, migrateCounts, capture, cleanedAnchor, project, nextBatch, source, signature, usable, block, stripExtracted } from './core.js';
+import { KEY, emptyBook, defaults, migrateCounts, capture, cleanedAnchor, prepareAnchors, project, nextBatch, source, signature, usable, block, stripExtracted } from './core.js';
 import { clockPrompt, summarize, makeNode, recall, request, bounded } from './model.js';
 import { usesReference, identity, readReference, fitReference } from './reference.js';
 
 export const get=()=>SillyTavern.getContext();
+const prepared=new WeakSet();
 export function state(ctx=get()) {
     const prefs=ctx.extensionSettings[KEY]??=defaults();
     migrateCounts(prefs);
@@ -16,7 +17,12 @@ export function state(ctx=get()) {
     const id=ctx.chatId && signature([ctx.groupId??ctx.characters[ctx.characterId]?.avatar,ctx.chatId]);
     const stored=ctx.chatMetadata?.[KEY];
     const book=stored && Array.isArray(stored.nodes) && stored.leaves && typeof stored.leaves==='object' ? stored : emptyBook();
-    return {ctx,prefs,tags,preset,tagId,book,id,on:!!(id && prefs.chats[id] && book.enabled)};
+    const on=!!(id && prefs.chats[id] && book.enabled);
+    if(on && ctx.chat.length && !prepared.has(book)) {
+        prepareAnchors(book,ctx.chat);
+        prepared.add(book);
+    }
+    return {ctx,prefs,tags,preset,tagId,book,id,on};
 }
 export const runtime={status:'',last:'',busy:false,refresh:()=>{}};
 let version=0,job,lookup,scheduled;
@@ -66,13 +72,15 @@ export function enable(on) {
 
 export function editLeaf(key,action,text) {
     const s=state(), {ctx,book}=s;
-    const i=currentView(s).rows.find(r=>r.key===key)?.end ?? -1;
+    const row=currentView(s).rows.find(r=>r.key===key);
+    const i=row?.end ?? -1;
     if(!s.on || i<0 || !book.leaves[key]) return status('楼层已变化或未启用');
     cancel();
     if(action==='heart') book.leaves[key].heart=!book.leaves[key].heart;
-    else if(book.leaves[key].extracted) {
+    else if(row.detached || book.leaves[key].extracted) {
         const leaf=book.leaves[key];
-        leaf.text=action==='retry'?leaf.extracted:text;
+        if(!leaf.extracted) leaf.presetText??=leaf.text;
+        leaf.text=action==='retry'?(leaf.extracted||leaf.presetText):text;
         leaf.kind=action==='retry'?'预设':'手填';
     } else capture(book,ctx.chat,i,s.tags,text,true);
     ctx.saveMetadataDebounced();
@@ -153,7 +161,7 @@ export async function cleanReply(s,index) {
         if(!ok && intact(clean) && source(msg)===target) {
             book.leaves[key]={...book.leaves[target]};
             delete book.leaves[key].extracted;
-            delete book.leaves[key].anchor;
+            book.leaves[key].anchor=leaf.anchor;
             delete book.leaves[target];
             replace(clean,raw);
             ctx.saveMetadataDebounced();

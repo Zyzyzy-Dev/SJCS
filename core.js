@@ -51,7 +51,8 @@ function locateBlock(raw, tag, full = false) {
     if (hits.length!==2 || hits[0][1] || !hits[1][1]) return {error:'标签未闭合或顺序有误'};
     const [open, close] = hits;
     const text = input.slice(open.index+open[0].length,close.index).trim();
-    if (!text || (!full && /^(?:…+|\.{3,}|示例|摘要内容|此处填写摘要)$/.test(text))) return {error:'内容为空或仅为占位符'};
+    if (!text) return {error:'内容为空或仅为占位符',empty:true,start:open.index,end:close.index+close[0].length};
+    if (!full && /^(?:…+|\.{3,}|示例|摘要内容|此处填写摘要)$/.test(text)) return {error:'内容为空或仅为占位符'};
     return {text, start:open.index, end:close.index+close[0].length};
 }
 
@@ -90,17 +91,19 @@ export function clockOf(raw, note='') {
 
 export const source = m => signature([m.name, !!m.is_user, m.send_date, m.swipe_id ?? 0, m.mes]);
 export const usable = m => m && !m.is_system && !m.extra?.tool_invocations && !m.extra?.tool_call_id && m.extra?.type!=='narrator';
-// A renderer can change status blocks after cleanup. Never match by floor alone.
+// Track the same reply even when a player removes the note in ST's editor.
 const generation = m => signature([m.name,!!m.is_user,m.send_date,m.swipe_id??0,m.gen_started]);
-export function cleanedAnchor(m,tags) {
+const removed=note=>note.empty || note.error?.startsWith('未找到');
+export function cleanedAnchor(m,tags,note=locateBlock(m.mes,tags.note)) {
     if(m.send_date==null || !m.mes) return null;
-    const body=block(m.mes,tags.body,true).text;
-    return {generation:generation(m),body:signature(body || m.mes.trim())};
+    const raw=note.start===undefined ? m.mes : m.mes.slice(0,note.start)+m.mes.slice(note.end);
+    const body=block(raw,tags.body,true).text;
+    return {generation:generation(m),body:signature(body || raw.trim())};
 }
 function cleanedIndex(book) {
     const index=new Map();
     for(const [key,leaf] of Object.entries(book.leaves)) {
-        if(!leaf.anchor || !leaf.extracted) continue;
+        if(!leaf.anchor || !leaf.text) continue;
         const id=leaf.anchor.generation;
         if(!index.has(id)) index.set(id,[]);
         index.get(id).push(key);
@@ -111,22 +114,73 @@ function matchCleaned(m,book,index) {
     const candidates=index.get(generation(m)) || [];
     const matches=candidates.filter(k=>{
         const {anchor,tags}=book.leaves[k];
-        return block(m.mes,tags.note).error?.startsWith('未找到') &&
-            cleanedAnchor(m,tags)?.body===anchor.body;
+        const note=locateBlock(m.mes,tags.note);
+        return removed(note) && cleanedAnchor(m,tags,note)?.body===anchor.body;
     });
     return matches.length===1 ? matches[0] : null;
 }
+
+// Pre-test.6 saved no anchor for a reply with its note still attached. For a
+// reported gap, accept a legacy note only if putting it back reproduces the
+// stored source key. Limit the work and never write reconstructed text to chat.
+function legacyMatch(m,key,leaf,length) {
+    const tag=leaf.tags.note;
+    const chunk='<'+tag+'>'+leaf.text+'</'+tag+'>';
+    const extra=Number(key.split('-')[2])-length-(JSON.stringify(chunk).length-2);
+    if(![0,2,4].includes(extra) || !removed(locateBlock(m.mes,tag))) return false;
+    const pad='\n'.repeat(extra/2);
+    const variants=new Set([chunk+pad,pad+chunk]);
+    if(extra===4) variants.add('<'+tag+'>\n'+leaf.text+'\n</'+tag+'>');
+    const offsets=new Set([m.mes.length,0]);
+    for(const hit of m.mes.matchAll(/\n|<\/[^<>\n]{1,64}>/g)) {
+        if(offsets.size>=160) break;
+        offsets.add(hit.index+hit[0].length);
+    }
+    for(const i of offsets) for(const part of variants) {
+        if(source({...m,mes:m.mes.slice(0,i)+part+m.mes.slice(i)})===key) return true;
+    }
+    return false;
+}
+export function prepareAnchors(book,chat) {
+    const gaps=[];
+    for(const m of chat) {
+        if(!usable(m) || m.is_user || !m.mes) continue;
+        const key=source(m),leaf=book.leaves[key];
+        if(!leaf || leaf.anchor || !leaf.tags?.note) continue;
+        if(leaf.error?.startsWith('未找到')) gaps.push([m,Number(key.split('-')[2])]);
+        else if(leaf.text) {
+            const note=locateBlock(m.mes,leaf.tags.note);
+            if(note.text || leaf.extracted) leaf.anchor=cleanedAnchor(m,leaf.tags,note);
+            if(note.text && leaf.kind==='手填') leaf.presetText=note.text;
+        }
+    }
+    if(!gaps.length) return;
+    const candidates=Object.entries(book.leaves).filter(([,l])=>l.kind==='预设' && l.text && !l.anchor && !l.extracted && l.tags?.note);
+    for(const [m,length] of gaps) {
+        const matched=candidates.filter(([key,l])=>legacyMatch(m,key,l,length));
+        if(matched.length===1) {
+            const leaf=matched[0][1];
+            leaf.anchor=cleanedAnchor(m,leaf.tags);
+        }
+    }
+}
+
 export function capture(book, chat, index, tags, manual, force=false) {
     const m=chat[index];
     if(!usable(m) || m.is_user || !m.mes?.trim() || m.mes==='...') return false;
     const key=source(m), previous=book.leaves[key];
     if(previous && manual===undefined && !force) return false;
-    const read=block(m.mes,tags.note);
-    if(!manual && !force && read.error?.startsWith('未找到') && matchCleaned(m,book,cleanedIndex(book))) return false;
+    const read=locateBlock(m.mes,tags.note);
+    if(!manual && !force && removed(read) && matchCleaned(m,book,cleanedIndex(book))) return false;
     const intro=index===0 && !!read.error && read.error.startsWith('未找到');
     const text=manual?.trim() || read.text || (intro ? block(m.mes,tags.body,true).text || withoutExamples(m.mes).trim() : '');
     book.leaves[key]={ text, error:text?'':read.error, kind: manual?.trim()?'手填':intro?'开场白':'预设',
         heart:!!previous?.heart, tags:{...tags}, ...clockOf(m.mes,text) };
+    if(read.text) {
+        const leaf=book.leaves[key];
+        leaf.anchor=cleanedAnchor(m,tags,read);
+        if(leaf.kind==='手填') leaf.presetText=read.text;
+    }
     return true;
 }
 
@@ -145,7 +199,7 @@ export function project(chat,book,keep) {
         if(seen.has(key)) duplicates.add(key);
         seen.add(key);
         const id='m'+signature([key,users.map(j=>source(chat[j])),leaf?.text,leaf?.time]);
-        const row={key,id,leaf,users,start:users[0]??i,end:i,level:0,text:leaf?.text, time:leaf?.time};
+        const row={key,id,leaf,detached:key!==exact,users,start:users[0]??i,end:i,level:0,text:leaf?.text, time:leaf?.time};
         rows.push(row);
     }
     for (const [i,r] of rows.entries()) {

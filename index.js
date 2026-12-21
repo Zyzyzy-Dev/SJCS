@@ -76,7 +76,8 @@ function leafCard(r,s) {
     const l=r.leaf;
     const disabled=s.on?'':'disabled';
     const attrs='data-key="'+r.key+'" '+disabled;
-    const title=l.error?'待补':esc(l.kind)+(l.extracted?' · 已移除标签':'')+
+    const saved=r.detached || l.extracted;
+    const title=l.error?'待补':esc(l.kind)+(l.extracted?' · 已移除标签':r.detached?' · 已保留摘要':'')+
         (r.eligible?' · '+(r.merged?'已合并':'L0 前情'):' · 保留正文');
     return '<article class="'+(l.error?'gf-gap':'')+'"><header><b>#'+r.end+'</b><small>'+title+
         (l.conflict?' · 时间待核对':'')+'</small><span></span>'+
@@ -85,7 +86,7 @@ function leafCard(r,s) {
         (editing===r.key?'<textarea id="gf-note" rows="5" placeholder="手动填写这一楼的摘要">'+esc(l.text)+'</textarea><footer>'+
             button('finish','保存摘要',attrs)+button('back','取消') :
             '<p>'+esc(l.text||l.error)+'</p><footer>'+button('jump','定位','data-index="'+r.end+'"')+
-            button('retry',l.extracted?'恢复提取值':'重新提取',attrs)+button('edit',l.text?'编辑':'补填',attrs))+'</footer></article>';
+            button('retry',saved?'恢复提取值':'重新提取',attrs)+button('edit',l.text?'编辑':'补填',attrs))+'</footer></article>';
 }
 function list(s) {
     const v=currentView(s), rows=v.rows.filter(r=>r.leaf);
