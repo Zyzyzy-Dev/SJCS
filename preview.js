@@ -1,4 +1,5 @@
-import { state, get, currentView, historyPlan, replacements, runtime } from './host.js';
+import { state, get, currentView, replacements, runtime } from './host.js';
+import { historyPlan } from './history.js';
 import { stageHistory } from './visibility.js';
 
 // ST skips extension interceptors during the prompt manager's dry run. Work
@@ -54,7 +55,9 @@ export async function updatePreview(event,api) {
     const {slots}=staged;
     const positions=new Map([...slots.keys()].map(i=>[i,i]));
     const view=currentView(s);
-    const plan=historyPlan(replacements(view.roots,positions),s.prefs.users);
+    const offsets=new Map(staged.items.map((item,i)=>[item,i]));
+    const actual=new Map([...slots].map(([floor,item])=>[floor,offsets.get(item)]));
+    const plan=historyPlan(replacements(view.roots,positions),s.prefs.users,actual,view.rows.at(-1));
     if(!plan.length) return;
     // Verify the inspector belongs to this dry-run event. Don't replace
     // similarly worded examples, world info, or another plugin's prompt.

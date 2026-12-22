@@ -1,6 +1,7 @@
 import { KEY, emptyBook, defaults, migrateCounts, capture, prepareAnchors, project, nextBatch, source, generation, signature, usable, block, stripExtracted, preserveLeaf, removeArchive, clearHold, clockOf } from './core.js';
 import { selectFields } from './fields.js';
 import { applyVisibility, stageHistory } from './visibility.js';
+import { startOf, historyPlan } from './history.js';
 import { clockPrompt, summarize, makeNode, recall, request, bounded } from './model.js';
 import { usesReference, identity, readReference, fitReference } from './reference.js';
 
@@ -61,7 +62,7 @@ export function currentView(s=state(), keep=s.prefs.keep) {
 
 export function syncVisibility(s=state(),keep=s.prefs.keep) {
     if(!s.id || !s.ctx.chat.length) return [];
-    const plan=s.on?historyPlan(currentView(s,keep).roots,s.prefs.users):[];
+    const plan=s.on?currentView(s,keep).roots.map(n=>({start:startOf(n,s.prefs.users),end:n.end})):[];
     const changed=applyVisibility(s.ctx,plan);
     if(changed.length) s.ctx.saveMetadataDebounced?.();
     return changed;
@@ -145,7 +146,7 @@ export function saveRule(previous,rule,sample,apply) {
             const row=currentView(s).rows.find(r=>r.key===sample.key);
             preserveLeaf(s.book,sample.key,row);
             const msg=s.ctx.chat[row.end];
-            const clock=clockOf(msg.mes,result.text);
+            const clock=clockOf(msg.mes,result.text,result.time);
             // Keep the independent story clock, even if the player removed
             // that tag after extraction. Drop a deselected inline time field.
             if(!leaf.time || leaf.time===clockOf('',fresh.raw).time || clock.time)
@@ -442,16 +443,6 @@ export function replacements(archives,pos) {
     return valid.sort((a,b)=>a.offset-b.offset);
 }
 
-// Both the native history inspector and generation use the same floor ranges.
-// Reserve is a merge threshold only. L0 outside the raw window applies immediately.
-export function historyPlan(archives,users) {
-    return archives.map(a=>({
-        start:!a.level && users?a.end:a.start,
-        end:a.end,
-        text:(a.level?'【前情】\n':'【逐楼摘要】\n')+a.text,
-    }));
-}
-
 export async function intercept(core,contextSize,abort,type) {
     const s=state(), {prefs,ctx,tags}=s;
     if(!s.on || !core.length || ![undefined,'','normal','regenerate','swipe','continue','append','appendFinal'].includes(type)) return;
@@ -495,7 +486,8 @@ export async function intercept(core,contextSize,abort,type) {
     if(epoch!==version || state().id!==s.id || stack(get())!==stamp) return;
     // All substitutions occur on this generation's copy, leaving chat and global prompt slots alone.
     const out=staged.items.slice();
-    for(const {start,end,text} of historyPlan(archives,prefs.users).reverse())
+    const latest=view.rows.at(type==='swipe'?-2:-1);
+    for(const {start,end,text} of historyPlan(archives,prefs.users,positions,latest).reverse())
         out.splice(positions.get(start),end-start+1,narrator(text));
     if(extras.length) out.splice(Math.max(0,out.length-1),0,narrator(extras.join('\n\n')));
     core.splice(0,core.length,...out.filter(m=>!staged.virtual.has(m)));

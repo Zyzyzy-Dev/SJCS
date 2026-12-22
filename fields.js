@@ -81,5 +81,8 @@ export function selectFields(text,rule) {
     if(!shape || shape!==rule.shape) return fallback;
     const selected=parts.filter(p=>rule.chosen.includes(p.name));
     if(selected.length!==rule.chosen.length || selected.some(p=>/^(?:…+|\.{3,}|示例|摘要内容|此处填写摘要)$/.test(p.value))) return fallback;
-    return {text:selected.map(p=>p.value).join('\n'),mismatch:false};
+    const result={text:selected.map(p=>p.value).join('\n'),mismatch:false};
+    const time=selected.find(p=>p.name==='time' || p.name==='时间')?.value;
+    if(time && !/[\r\n]/.test(time)) result.time=time;
+    return result;
 }

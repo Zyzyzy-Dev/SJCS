@@ -1,5 +1,6 @@
 import { selectFields } from './fields.js';
 import { managed } from './visibility.js';
+import { knownTime } from './history.js';
 
 // Pure chat projection. Never change the host's messages or infer identity from a floor number.
 export const KEY = 'gufa_history_v1';
@@ -76,13 +77,16 @@ export function stripExtracted(raw,tags,expected) {
     return result;
 }
 
-export function clockOf(raw, note='') {
+export function clockOf(raw, note='',selectedTime) {
     const range = block(raw,'story_time').text?.split(/[|｜]/).map(x=>x.trim());
     const pair = [block(raw,'story_start').text,block(raw,'story_end').text];
-    const preset = note.match(/^\s*(?:time|时间)\s*[:：]\s*([^\n]+)/im)?.[1]?.trim();
-    const choices = [range,pair].filter(x=>x?.length===2 && x.every(y=>y && y.length<=90 && !/[<>\n]/.test(y)));
+    const preset=knownTime(selectedTime ?? note.match(/^[ \t]*(?:time|时间)[ \t]*[:：][ \t]*([^\r\n]+)/im)?.[1] ??
+        note.match(/<(time|时间)>\s*([^<>\r\n]+)<\/\1>/i)?.[2]);
+    const choices = [range,pair].filter(x=>x && x.length<=2)
+        .map(x=>x.map(knownTime).filter(Boolean))
+        .filter(x=>x.length && x.every(y=>y.length<=90 && !/[<>\r\n]/.test(y)));
     const [a,b]=choices[0] ?? [];
-    const time = a ? (a===b ? a : a+' — '+b) : (preset?.length<=160 ? preset : '');
+    const time = a ? (!b || a===b ? a : a+' — '+b) : (preset.length<=160 && !/[<>\r\n]/.test(preset) ? preset : '');
     const parse = t => {
         const m=t?.match(/^(\d{4})[年/-](\d{1,2})[月/-](\d{1,2})日?\s+(\d{1,2}):(\d{2})$/);
         return m ? Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]) : null;
@@ -191,7 +195,7 @@ export function capture(book, chat, index, tags, manual, force=false, options={}
     const pick=read.text && !manual?.trim() ? selectFields(read.text,options.rule?.waiting?undefined:options.rule) : null;
     const text=manual?.trim() || pick?.text || (intro ? block(m.mes,tags.body,true).text || withoutExamples(m.mes).trim() : '');
     book.leaves[key]={ text, error:text?'':read.error, kind: manual?.trim()?'手填':intro?'开场白':'预设',
-        heart:!!previous?.heart, tags:{...tags}, ...clockOf(m.mes,text) };
+        heart:!!previous?.heart, tags:{...tags}, ...clockOf(m.mes,text,pick?.time) };
     if(read.text || manual?.trim()) {
         const leaf=book.leaves[key];
         leaf.anchor=anchorFor(m);

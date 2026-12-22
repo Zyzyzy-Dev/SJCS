@@ -1,4 +1,5 @@
 import { block, material, signature } from './core.js';
+import { timeOf } from './history.js';
 
 export const small = '从这批楼层中挑出会影响后文的事，几楼合写。保留人物的选择、条件和结果。玩家说过的拒绝、更正和约定要算进去，同一件事只记一次。';
 export const large = '给接下来续写的人写一份简短的前情提要。读完后先在心里筛选，哪些事不写会让后来的行为难以理解？只写这些事。每组从空白起笔，按时间先后串起人物的选择、缘由和结果。普通事件只用一句短句，已兑现的约定连同结果合写，未兑现的保留条件。省去行程、时辰流水、旁人闲话、重复心理和准备过程。留下有后果的误会、隐瞒、试探和称呼变化。';
@@ -84,9 +85,6 @@ export function materials(batch,rows,chat,cfg) {
         }
     }
     return result;
-}
-function timeOf(list) {
-    return [...new Set([list[0]?.time,list.at(-1)?.time].filter(Boolean))].join(' 至 ');
 }
 export function summarize(batch,rows,chat,cfg) {
     const inputs=materials(batch,rows,chat,cfg);
