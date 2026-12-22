@@ -25,7 +25,7 @@ export function state(ctx=get()) {
     }
     return {ctx,prefs,tags,preset,tagId,rule:prefs.rules?.[tagId],book,id,on};
 }
-export const runtime={status:'',last:'',busy:false,refresh:()=>{}};
+export const runtime={status:'',last:'',busy:false,refresh:()=>{},recount:()=>{}};
 let version=0,job,lookup,scheduled;
 const unconfirmed = new Set();
 
@@ -69,6 +69,7 @@ export function enable(on) {
     ctx.saveMetadataDebounced();
     runtime.last='';
     status(on?'已启用，将记录新回复':'已暂停，本聊天不再替换历史');
+    runtime.recount();
 }
 
 export function editLeaf(key,action,text) {
@@ -95,6 +96,7 @@ export function editLeaf(key,action,text) {
     } else capture(book,ctx.chat,i,s.tags,text,true,s);
     ctx.saveMetadataDebounced();
     status(action==='heart'?'已更新，下次合并时生效':'已更新逐楼摘要');
+    if(action!=='heart') runtime.recount();
     if(wasEmpty && action!=='heart' && book.leaves[key].text) schedule();
 }
 
@@ -153,6 +155,7 @@ export function saveRule(previous,rule,sample,apply) {
     else delete rules[s.tagId];
     savePrefs();
     status(rule?.waiting?'下一条将完整提取，收到后可重新选择':apply?'已应用到第 '+sample.end+' 楼和新摘要':'已保存，从下一条摘要生效');
+    if(apply) runtime.recount();
 }
 
 export async function deleteSummary(id,expected) {
@@ -180,6 +183,7 @@ export async function deleteSummary(id,expected) {
     } finally {
         runtime.busy=false;
         runtime.refresh();
+        runtime.recount();
     }
 }
 
@@ -392,6 +396,7 @@ export async function merge(level=null) {
         runtime.busy=false;
         if(runtime.status.startsWith('正在')) runtime.status='来源已变化，合并已停止';
         runtime.refresh();
+        if(done) runtime.recount();
     }
 }
 
@@ -421,13 +426,24 @@ export function replacements(archives,pos) {
     return valid.sort((a,b)=>a.offset-b.offset);
 }
 
+// Both the native history inspector and generation use the same floor ranges.
+// Reserve is a merge threshold only. L0 outside the raw window applies immediately.
+export function historyPlan(archives,users) {
+    return archives.map(a=>({
+        start:!a.level && users?a.end:a.start,
+        end:a.end,
+        text:(a.level?'【前情】\n':'【逐楼摘要】\n')+a.text,
+    }));
+}
+
 export async function intercept(core,contextSize,abort,type) {
     const s=state(), {prefs,ctx,tags}=s;
     if(!s.on || !core.length || ![undefined,'','normal','regenerate','swipe','continue','append','appendFinal'].includes(type)) return;
     const epoch=version, stamp=stack(ctx);
     const keep=Math.max(prefs.keep,type==='swipe'?prefs.keep+1:1);
     const view=currentView(s,keep);
-    const archives=replacements(view.roots,indices(ctx.chat,core,type));
+    const positions=indices(ctx.chat,core,type);
+    const archives=replacements(view.roots,positions);
     const extras=[];
     const clock=clockPrompt(prefs,tags);
     if(clock && type!=='continue') extras.push(clock);
@@ -459,14 +475,8 @@ export async function intercept(core,contextSize,abort,type) {
     if(epoch!==version || state().id!==s.id || stack(get())!==stamp) return;
     // All substitutions occur on this generation's copy, leaving chat and global prompt slots alone.
     const out=core.slice();
-    for(const a of archives.reverse()) {
-        if(a.level) out.splice(a.offset,a.end-a.start+1,narrator('【前情】\n'+a.text));
-        else {
-            // Keep actual user turns for non-echoing presets until L1 has summarized them.
-            const offset=prefs.users?a.offset+a.end-a.start:a.offset;
-            out.splice(offset,prefs.users?1:a.end-a.start+1,narrator('【逐楼摘要】\n'+a.text));
-        }
-    }
+    for(const {start,end,text} of historyPlan(archives,prefs.users).reverse())
+        out.splice(positions.get(start),end-start+1,narrator(text));
     if(extras.length) out.splice(Math.max(0,out.length-1),0,narrator(extras.join('\n\n')));
     core.splice(0,core.length,...out);
     runtime.refresh();

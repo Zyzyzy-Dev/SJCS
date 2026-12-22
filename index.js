@@ -4,6 +4,7 @@ import {usesReference,referenceRule} from './reference.js';
 import { bind,state,get,enable,editLeaf,currentView,merge,runtime,savePrefs,cancel,installClockRegex,deleteSummary } from './host.js';
 import { mountPicker,ruleName } from './picker.js';
 import { refreshFloors } from './floor.js';
+import { bindPreview } from './preview.js';
 
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icon=name=>'<i aria-hidden="true" class="fa-solid fa-'+name+'"></i>';
@@ -224,6 +225,7 @@ function init() {
         } else if(k.startsWith('limit.')) p[p.mode][Number(k.slice(6))]=value;
         else p[k]=value;
         savePrefs();
+        if(k==='keep'||k==='users') runtime.recount();
         if(k==='floorPanel') refreshFloors();
         if(k==='recall') runtime.last='';
         notify('设置已更新');
@@ -303,5 +305,6 @@ function init() {
 }
 installClockRegex();
 bind();
+bindPreview();
 init();
 get().eventSource.on(get().eventTypes.APP_READY,init);
