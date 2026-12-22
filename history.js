@@ -4,8 +4,7 @@ const closing='\n\n【前情结束】近况以最新正文为准。请自然续�
 
 export const startOf=(n,users)=>users && !n.level?n.end:n.start;
 
-// Keep the story's calendar and precision. Only compute weekdays and day
-// differences from complete, valid Gregorian dates, never from send_date.
+// Use the story's calendar, never the wall clock or the message send_date.
 function dateOf(value) {
     const m=value.match(/^(\d{4})[年./-](\d{1,2})[月./-](\d{1,2})日?(?:[. ]?(?:星期|周)[一二三四五六日天])?(?:[\sT☆]+(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?)?$/u);
     if(!m || +m[1]<100) return;
@@ -13,13 +12,26 @@ function dateOf(value) {
     if(date.getUTCFullYear()===+m[1] && date.getUTCMonth()===m[2]-1 && date.getUTCDate()===+m[3]) return date;
 }
 
-function label(point,now) {
+const dayNames='初一 初二 初三 初四 初五 初六 初七 初八 初九 初十 十一 十二 十三 十四 十五 十六 十七 十八 十九 二十 二十一 二十二 二十三 二十四 二十五 二十六 二十七 二十八 二十九 三十'.split(' ');
+function storyDay(point) {
     const date=dateOf(point);
-    if(!date) return '';
-    const days=now?(now-date)/86400000:NaN;
+    if(date) return {scope:'gregorian',day:+date/86400000,
+        weekday:/(?:星期|周)[一二三四五六日天]/u.test(point)?'':'周'+'日一二三四五六'[date.getUTCDay()]};
+
+    // Compare day numbers only within the exact same era, year and month.
+    // Do not assume month lengths or convert a reign year to a Gregorian year.
+    const parts=point.match(/^([\p{Script=Han}]{0,16}[元〇零一二三四五六七八九十百廿卅\d]{1,6}年[\s·]*[闰閏]?(?:正|冬|腊|臘|十[一二]?|[一二三四五六七八九]|0?[1-9]|1[0-2])月)[\s·]*([初一二三四五六七八九十廿卅\d]{1,3})(?=$|[日号號\s·，,、子丑寅卯辰巳午未申酉戌亥])/u);
+    if(!parts) return;
+    const name=parts[2].replace(/^廿/,'二十').replace(/^卅$/,'三十');
+    const day=/^\d{1,2}$/.test(name)?Number(name):dayNames.indexOf(name)+1;
+    if(day>=1 && day<=30) return {scope:parts[1].replace(/[\s·]/g,''),day};
+}
+
+function label(point,now) {
+    if(!point) return '';
+    const days=now?.scope===point.scope?now.day-point.day:NaN;
     const relative=days>=0 ? (['今天','昨天','前天'][days] || days+'天前') : '';
-    const weekday=/(?:星期|周)[一二三四五六日天]/u.test(point)?'':'周'+'日一二三四五六'[date.getUTCDay()];
-    const info=[relative,weekday].filter(Boolean).join('·');
+    const info=[relative,point.weekday].filter(Boolean).join('·');
     return info?'（'+info+'）':'';
 }
 
@@ -69,14 +81,14 @@ function entry(n,now) {
     // with nested timestamps. Never recover fields the player deselected.
     const [a,b]=span(sources(n));
     if(!a) return n.text;
-    const first=dateOf(a),last=dateOf(b);
+    const first=storyDay(a),last=storyDay(b);
     let stamp;
-    if(n.level || (first && last && +first!==+last)) {
-        stamp=a+label(a,now);
-        if(a!==b) stamp+=' — '+b+label(b,now);
+    if(n.level || (first && last && (first.scope!==last.scope || first.day!==last.day))) {
+        stamp=a+label(first,now);
+        if(a!==b) stamp+=' — '+b+label(last,now);
     } else {
-        const end=first && last?b.match(/\d{1,2}:\d\d(?::\d\d)?$/)?.[0] || b:b;
-        stamp=label(b,now)+a+(a===b?'':' — '+end);
+        const end=first && last?.scope==='gregorian'?b.match(/\d{1,2}:\d\d(?::\d\d)?$/)?.[0] || b:b;
+        stamp=label(last,now)+a+(a===b?'':' — '+end);
     }
     let text=n.text;
     if(!n.level) {
@@ -94,7 +106,7 @@ function entry(n,now) {
 }
 
 export function historyPlan(archives,users,positions,latest) {
-    const now=latest && dateOf(bounds(latest)[1] || '');
+    const now=latest && storyDay(bounds(latest)[1] || '');
     const plan=[];
     let prev;
     for(const n of archives) {

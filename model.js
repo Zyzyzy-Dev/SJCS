@@ -59,13 +59,13 @@ function writingBudget(batch,inputs,size) {
     }
     return '本批约'+size+'字，全部 text 合计最多'+limit+'字（含标点）。必须压到约一半长度。按事件另起短段，整批字数优先。超长就再删次要句，不能逐句换词后交回。';
 }
-export function clockPrompt(cfg,tags) {
-    if(cfg.clock==='off') return '';
-    const body='<'+tags.body+'>';
-    const form=cfg.clock==='split' ?
-        '在 '+body+' 前写 <story_start>故事起时</story_start>，在 </'+tags.body+'> 后写 <story_end>故事止时</story_end>。' :
-        '紧贴 '+body+' 前单独写一行 <story_time>故事起时 | 故事止时</story_time>。';
-    return form+'时间标签只写一次，填本轮主场景故事时间，沿用原历法和已有精度，明确时两端都写年月日时分。未知写“未知”。回忆、预告不影响本轮时间。保留原有正文和摘要格式。';
+export function clockPrompt(tags) {
+    return [
+        '【故事时间】在 <'+tags.body+'> 的上一行写 <story_start>起始时间</story_start>，在 </'+tags.body+'> 的下一行写 <story_end>结束时间</story_end>。两个标签各写一次，里面只填时间。保持预设的正文和摘要格式。',
+        '沿用故事的纪年与历法。现代用完整日期和时分（如 2026/1/18 19:40），古代用年号、月日和时辰（如 庆历四年三月初七·辰时三刻），奇幻或架空沿用世界观的记时方式。起止两端都写全已知纪年和日期，即使同日也不省略。',
+        '承接上一轮的结束时间，按本轮主场景实际经过的时间推进，跨日写明新日期。剧情明确跳转时以正文为准，回忆、信件落款和未来约定不改变主场景时间。',
+        '开篇没有时间基准时，可依世界观合理设定起点并沿用。已有设定只精确到某个时段时，保留该精度。'
+    ].join('\n');
 }
 
 // Reattach hearts to the exact paragraph returned by the preceding merge.

@@ -456,8 +456,8 @@ export async function intercept(core,contextSize,abort,type) {
     const positions=new Map([...staged.slots].map(([floor,m])=>[floor,offsets.get(m)]));
     const archives=replacements(view.roots,positions);
     const extras=[];
-    const clock=clockPrompt(prefs,tags);
-    if(clock && type!=='continue') extras.push(clock);
+    // A continuation belongs to an existing reply. Do not ask for a second pair.
+    if(type!=='continue') extras.push(clockPrompt(tags));
     runtime.last='';
     if(prefs.recall) {
         const rows=view.covered.filter(r=>archives.some(a=>a.level && a.start<=r.start && a.end>=r.end));

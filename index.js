@@ -48,8 +48,7 @@ function config(s) {
         '<label>摘要标签<input data-k="note" value="'+esc(tags.note)+'"></label>'+
         fold('fields','高级 · 提取范围　<small>当前'+esc(ruleName(s.rule))+'</small>','<div class="gf-picker"></div>')+
         '<label>正文标签<input data-k="body" value="'+esc(tags.body)+'"></label>'+
-        select('clock','故事时间',p.clock,[['single','正文前写起止'],['split','前后分写'],['off','不添加提示']])+
-        '<small>时间可选。在酒馆全局正则中停用「拾笺 · 隐藏故事时间戳」即可显示时间。</small>'+
+        '<small>拾笺会提示 AI 在正文前后分别写下起止时间。想在聊天中查看时间，可停用酒馆全局正则「拾笺 · 隐藏故事时间戳」。</small>'+
         check('stripNote','提取成功后移除回复中的摘要',p.stripNote)+'<small>仅处理新回复。确认摘要已保存后，删除回复中的摘要和标签，关闭后不会自动还原。编辑正文不会改动已保存的摘要。</small>'+
         check('floorPanel','启用楼层界面',p.floorPanel)+'<small>在已启用的聊天里，可直接在 AI 回复下方查看、编辑或补填摘要，点爱心标记重点。</small></section>'+
         '<section><h3>归档</h3>'+check('auto','自动总结',p.auto)+input('keep','保留 AI 正文回复数',p.keep,1,9999)+
