@@ -1,5 +1,6 @@
 import { KEY, emptyBook, defaults, migrateCounts, capture, prepareAnchors, project, nextBatch, source, generation, signature, usable, block, stripExtracted, preserveLeaf, removeArchive, clearHold, clockOf } from './core.js';
 import { selectFields } from './fields.js';
+import { applyVisibility, stageHistory } from './visibility.js';
 import { clockPrompt, summarize, makeNode, recall, request, bounded } from './model.js';
 import { usesReference, identity, readReference, fitReference } from './reference.js';
 
@@ -46,6 +47,7 @@ export function savePrefs() {
 function changedChat() {
     cancel();
     runtime.last='';
+    syncVisibility();
     status('');
 }
 function stack(ctx) {
@@ -57,6 +59,14 @@ export function currentView(s=state(), keep=s.prefs.keep) {
     return project(s.ctx.chat,{...s.book,nodes},keep);
 }
 
+export function syncVisibility(s=state(),keep=s.prefs.keep) {
+    if(!s.id || !s.ctx.chat.length) return [];
+    const plan=s.on?historyPlan(currentView(s,keep).roots,s.prefs.users):[];
+    const changed=applyVisibility(s.ctx,plan);
+    if(changed.length) s.ctx.saveMetadataDebounced?.();
+    return changed;
+}
+
 export function enable(on) {
     const s=state();
     if(!s.id) return status('请先打开已保存的聊天');
@@ -66,6 +76,7 @@ export function enable(on) {
     book.enabled=on;
     if(on && ctx.chat.length===1) capture(book,ctx.chat,0,s.tags,undefined,false,s);
     savePrefs();
+    syncVisibility(state());
     ctx.saveMetadataDebounced();
     runtime.last='';
     status(on?'已启用，将记录新回复':'已暂停，本聊天不再替换历史');
@@ -94,6 +105,7 @@ export function editLeaf(key,action,text) {
         }
         delete leaf.review;
     } else capture(book,ctx.chat,i,s.tags,text,true,s);
+    if(wasEmpty) syncVisibility(s);
     ctx.saveMetadataDebounced();
     status(action==='heart'?'已更新，下次合并时生效':'已更新逐楼摘要');
     if(action!=='heart') runtime.recount();
@@ -182,6 +194,7 @@ export async function deleteSummary(id,expected) {
         }
     } finally {
         runtime.busy=false;
+        if(state().book===book) syncVisibility();
         runtime.refresh();
         runtime.recount();
     }
@@ -262,6 +275,7 @@ async function afterResponse(index,newReply=false,type) {
     const s=state();
     if(!s.on || !Number.isInteger(index)) return;
     const captured=capture(s.book,s.ctx.chat,index,s.tags,undefined,false,s);
+    syncVisibility(s);
     if(captured) s.ctx.saveMetadataDebounced();
     if(newReply && s.prefs.stripNote && type!=='first_message') {
         await cleanReply(s,index,type);
@@ -395,6 +409,7 @@ export async function merge(level=null) {
         job=null;
         runtime.busy=false;
         if(runtime.status.startsWith('正在')) runtime.status='来源已变化，合并已停止';
+        if(done && state().book===book) syncVisibility();
         runtime.refresh();
         if(done) runtime.recount();
     }
@@ -403,7 +418,8 @@ export async function merge(level=null) {
 const narrator=text=>({name:'旁白',is_user:false,is_system:false,mes:text,extra:{type:'narrator'}});
 export function indices(chat,core,type) {
     const positions=new Map();
-    const visible=chat.map((m,i)=>({m,i})).filter(({m})=>!m.is_system);
+    const tools=core.some(m=>m.is_system && Array.isArray(m.extra?.tool_invocations));
+    const visible=chat.map((m,i)=>({m,i})).filter(({m})=>!m.is_system || (tools && Array.isArray(m.extra?.tool_invocations)));
     if(type==='swipe') visible.pop();
     for(const [j,item] of core.entries()) {
         const v=visible[item.index];
@@ -442,7 +458,11 @@ export async function intercept(core,contextSize,abort,type) {
     const epoch=version, stamp=stack(ctx);
     const keep=Math.max(prefs.keep,type==='swipe'?prefs.keep+1:1);
     const view=currentView(s,keep);
-    const positions=indices(ctx.chat,core,type);
+    const visible=indices(ctx.chat,core,type);
+    const slots=new Map([...visible].map(([floor,j])=>[floor,core[j]]));
+    const staged=stageHistory(ctx.chat,core,slots);
+    const offsets=new Map(staged.items.map((m,i)=>[m,i]));
+    const positions=new Map([...staged.slots].map(([floor,m])=>[floor,offsets.get(m)]));
     const archives=replacements(view.roots,positions);
     const extras=[];
     const clock=clockPrompt(prefs,tags);
@@ -474,11 +494,11 @@ export async function intercept(core,contextSize,abort,type) {
     }
     if(epoch!==version || state().id!==s.id || stack(get())!==stamp) return;
     // All substitutions occur on this generation's copy, leaving chat and global prompt slots alone.
-    const out=core.slice();
+    const out=staged.items.slice();
     for(const {start,end,text} of historyPlan(archives,prefs.users).reverse())
         out.splice(positions.get(start),end-start+1,narrator(text));
     if(extras.length) out.splice(Math.max(0,out.length-1),0,narrator(extras.join('\n\n')));
-    core.splice(0,core.length,...out);
+    core.splice(0,core.length,...out.filter(m=>!staged.virtual.has(m)));
     runtime.refresh();
 }
 
@@ -508,14 +528,22 @@ export function bind() {
     const {eventSource:bus,eventTypes:ev}=get();
     const on=(name,fn)=>{ if(ev[name]) bus.on(ev[name],fn); };
     on('CHAT_CHANGED',changedChat);
-    on('GENERATION_STOPPED',()=>lookup?.abort());
+    on('APP_READY',()=>syncVisibility());
+    on('GENERATION_AFTER_COMMANDS',(type,options,dryRun)=>{
+        if(dryRun) return;
+        const s=state();
+        // ST drops the last assistant on swipe. Let ST format the additional
+        // recent turn itself, before it filters the chat by is_system.
+        syncVisibility(s,s.prefs.keep+(type==='swipe'?1:0));
+    });
+    on('GENERATION_STOPPED',()=>{lookup?.abort();syncVisibility();});
     on('MESSAGE_RECEIVED',(i,type)=>afterResponse(Number(i),true,type));
     for(const name of ['MESSAGE_SWIPED','MESSAGE_EDITED','MESSAGE_UPDATED','MESSAGE_SWIPE_DELETED']) on(name,i=>{
         cancel();
         return afterResponse(Number(i?.messageId??i));
     });
-    for(const name of ['MESSAGE_DELETED','MESSAGE_SENT']) on(name,()=>{cancel();runtime.refresh();});
-    on('GENERATION_ENDED',()=>{if(state().on) schedule();});
+    for(const name of ['MESSAGE_DELETED','MESSAGE_SENT']) on(name,()=>{cancel();syncVisibility();runtime.refresh();});
+    on('GENERATION_ENDED',()=>{if(state().on) {syncVisibility();schedule();}});
     for(const name of ['PRESET_CHANGED','OAI_PRESET_CHANGED_AFTER']) on(name,()=>runtime.refresh());
     globalThis.gufaBeforeGeneration=intercept;
 }

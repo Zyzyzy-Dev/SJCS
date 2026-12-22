@@ -1,7 +1,7 @@
 import { backup, tagName, mergeable } from './core.js';
 import { small,large,request,bounded,summarize,messagesFor } from './model.js';
 import {usesReference,referenceRule} from './reference.js';
-import { bind,state,get,enable,editLeaf,currentView,merge,runtime,savePrefs,cancel,installClockRegex,deleteSummary } from './host.js';
+import { bind,state,get,enable,editLeaf,currentView,merge,runtime,savePrefs,cancel,installClockRegex,deleteSummary,syncVisibility } from './host.js';
 import { mountPicker,ruleName } from './picker.js';
 import { refreshFloors } from './floor.js';
 import { bindPreview } from './preview.js';
@@ -53,6 +53,7 @@ function config(s) {
         check('stripNote','提取成功后移除回复中的摘要',p.stripNote)+'<small>仅处理新回复。确认摘要已保存后，删除回复中的摘要和标签，关闭后不会自动还原。编辑正文不会改动已保存的摘要。</small>'+
         check('floorPanel','启用楼层界面',p.floorPanel)+'<small>在已启用的聊天里，可直接在 AI 回复下方查看、编辑或补填摘要，点爱心标记重点。</small></section>'+
         '<section><h3>归档</h3>'+check('auto','自动总结',p.auto)+input('keep','保留 AI 正文回复数',p.keep,1,9999)+
+        '<small>启用本聊天后，已用摘要或总结替代的楼层会自动隐藏。暂停本聊天即可恢复拾笺隐藏的楼层。卸载前请先逐个暂停。</small>'+
         input('reserve','总结时保留摘要数',p.reserve,0,9999)+
         '<small>近期正文之外，再留下这么多条最新摘要，暂不合并。设为 0 不额外保留。</small>'+
         check('users','小总结带上我的发言',p.users)+'<small>不抢话预设建议开启。发送 L0 时保留你的发言，合并时只在 L1 加入。</small>'+
@@ -150,7 +151,7 @@ function refresh(reset=false) {
     }
     if(presetId!==s.tagId) {presetId=s.tagId;sampleKey='';reset=true;}
     const status=panel.querySelector('[role=status]');
-    status.textContent=runtime.status || (!s.id?'请先打开聊天':s.on&&!s.prefs.profile?'已记录新回复 · 选择总结连接后才能合并':s.on?'前情只替换发送内容':'当前聊天已暂停');
+    status.textContent=runtime.status || (!s.id?'请先打开聊天':s.on&&!s.prefs.profile?'已记录新回复 · 选择总结连接后才能合并':s.on?'已替换的楼层自动隐藏':'当前聊天已暂停');
     const wrap=body(), scroll=reset?0:wrap.scrollTop;
     if(!reset && (editing || (page==='config' && wrap.contains(document.activeElement)))) return;
     panel.querySelector('.gf-desc').textContent=s.ctx.chatId || '未选聊天';
@@ -225,7 +226,7 @@ function init() {
         } else if(k.startsWith('limit.')) p[p.mode][Number(k.slice(6))]=value;
         else p[k]=value;
         savePrefs();
-        if(k==='keep'||k==='users') runtime.recount();
+        if(k==='keep'||k==='users') {syncVisibility(s);runtime.recount();refreshFloors();}
         if(k==='floorPanel') refreshFloors();
         if(k==='recall') runtime.last='';
         notify('设置已更新');

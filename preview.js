@@ -1,4 +1,5 @@
 import { state, get, currentView, historyPlan, replacements, runtime } from './host.js';
+import { stageHistory } from './visibility.js';
 
 // ST skips extension interceptors during the prompt manager's dry run. Work
 // only with its temporary history objects, never with the stored chat itself.
@@ -49,7 +50,8 @@ export async function updatePreview(event,api) {
     const manager=api.promptManager, all=manager?.messages;
     const history=all?.getItemByIdentifier?.('chatHistory'), items=history?.getCollection?.();
     if(!items?.length || !api.Message?.createAsync || !manager.populateTokenCounts) return;
-    const slots=previewSlots(s.ctx.chat,items);
+    const staged=stageHistory(s.ctx.chat,items,previewSlots(s.ctx.chat,items),{preview:true});
+    const {slots}=staged;
     const positions=new Map([...slots.keys()].map(i=>[i,i]));
     const view=currentView(s);
     const plan=historyPlan(replacements(view.roots,positions),s.prefs.users);
@@ -73,7 +75,7 @@ export async function updatePreview(event,api) {
     }
     const now=state();
     if(!now.on || now.id!==s.id || now.book!==s.book || manager.messages!==all || !matches()) return;
-    const after=items.map(m=>replace.has(m)?replace.get(m):m).filter(Boolean);
+    const after=staged.items.map(m=>replace.has(m)?replace.get(m):m).filter(m=>m && !staged.virtual.has(m));
     items.splice(0,items.length,...after);
     event.chat.splice(offset,before.length,...history.getChat());
     manager.populateTokenCounts(all);

@@ -1,4 +1,5 @@
 import { selectFields } from './fields.js';
+import { managed } from './visibility.js';
 
 // Pure chat projection. Never change the host's messages or infer identity from a floor number.
 export const KEY = 'gufa_history_v1';
@@ -92,7 +93,7 @@ export function clockOf(raw, note='') {
 }
 
 export const source = m => signature([m.name, !!m.is_user, m.send_date, m.swipe_id ?? 0, m.mes]);
-export const usable = m => m && !m.is_system && !m.extra?.tool_invocations && !m.extra?.tool_call_id && m.extra?.type!=='narrator';
+export const usable = m => m && (!m.is_system || managed(m)) && !m.extra?.tool_invocations && !m.extra?.tool_call_id && m.extra?.type!=='narrator';
 // A generation owns its L0. Only ST's version metadata, never the edited prose,
 // identifies it. Keep the original leaf key so parent summaries remain valid.
 export const generation = m => signature([m.name,!!m.is_user,m.send_date,m.swipe_id??0,m.gen_started]);
@@ -215,7 +216,7 @@ function holds(book) {
     return Array.isArray(book.holds) ? book.holds.filter(h=>typeof h?.id==='string' && Array.isArray(h.children) && h.children.length) : [];
 }
 
-// A candidate for replacement must be made entirely from contiguous, currently visible turns.
+// Only contiguous turns that are visible or hidden by this extension may be replaced.
 export function project(chat,book,keep) {
     const rows=[], byId=new Map(), seen=new Set(), duplicates=new Set();
     const index=generationIndex(book);
