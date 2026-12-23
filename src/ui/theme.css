@@ -1,0 +1,36 @@
+/* 主窗口和楼层编辑器共用的色板与字体。缺少酒馆主题值时使用本地默认值。 */
+:root {
+    --font: var(--mainFontFamily, system-ui), "Microsoft YaHei", sans-serif;
+    --mono: var(--monoFontFamily, ui-monospace), Consolas, monospace;
+    --ink: #f2f4fc;
+    --paper: #1c2130;
+    --surface: #262d40;
+    --wash: #323b50;
+    --line: #465066;
+    --muted: #c6cfe2;
+    --accent: #ffbea8;
+    --heart: #ff99ab;
+    --hover: #424f67;
+    --selected: #473740;
+}
+
+/* 毛玻璃主题只提供色调，面板自身始终不透明。按底色亮度选择强调色和文字对比度。 */
+@supports (color: oklch(from white round(nearest, l, 1) c h / 1)) and (color: color-mix(in srgb, black, white)) {
+    :root {
+        --base: oklch(from var(--SmartThemeBodyColor, #f2f4fc) calc(.97 - .72 * round(nearest, l, 1)) .022 267);
+        /* 中灰毛玻璃去掉透明度后也要可读，避开正文与底色亮度相近的区间。 */
+        --paper: oklch(from var(--SmartThemeBlurTintColor, var(--base)) calc(.18 + .2 * l + .6 * round(nearest, l - .12, 1)) min(c, .075) h / 1);
+        --contrast: oklch(from var(--paper) clamp(.14, (.61 - l) * 32, .98) .014 267);
+        --foreground: rgb(from var(--SmartThemeBodyColor, var(--contrast)) r g b / 1);
+        --ink: color-mix(in srgb, var(--contrast) 85%, var(--foreground));
+        --surface: color-mix(in srgb, var(--ink) 5%, var(--paper));
+        --wash: color-mix(in srgb, var(--ink) 10%, var(--paper));
+        --hover: color-mix(in srgb, var(--ink) 17%, var(--paper));
+        --base-line: color-mix(in srgb, var(--ink) 25%, var(--paper));
+        --line: color-mix(in srgb, var(--base-line) 72%, var(--SmartThemeBorderColor, var(--base-line)));
+        --muted: color-mix(in srgb, var(--ink) 76%, var(--paper));
+        --accent: oklch(from var(--paper) clamp(.44, (.61 - l) * 32, .86) .096 45);
+        --heart: oklch(from var(--paper) clamp(.48, (.61 - l) * 32, .8) .132 6);
+        --selected: color-mix(in srgb, var(--accent) 14%, var(--surface));
+    }
+}

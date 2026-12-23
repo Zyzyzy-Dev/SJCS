@@ -1,3 +1,4 @@
+// 识别预设摘要的字段结构，预览与实际提取共用同一套规则。
 // Only the structure and selected names belong in a rule. Values are transient.
 const unknown=()=>({parts:[],shape:''});
 const limit=64;

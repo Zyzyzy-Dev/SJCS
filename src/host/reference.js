@@ -1,3 +1,4 @@
+// 读取用户授权的角色、人设与世界书片段并核对预算。
 // Only inspect the selected card's books. A full tavern WI scan also includes
 // global, persona and chat lore and can update the author's note.
 const clean=v=>typeof v==='string'?v.trim():'';

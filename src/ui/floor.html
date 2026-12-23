@@ -1,0 +1,43 @@
+<!-- 单楼摘要预览、爱心标记和编辑表单。 -->
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+    <title>拾笺 · 楼层摘要</title>
+    <link rel="stylesheet" href="./theme.css">
+    <link rel="stylesheet" href="./floor.css">
+    <script type="module" src="./floor.js"></script>
+</head>
+<body>
+    <section>
+        <header>
+            <button class="toggle" type="button" aria-expanded="false" aria-controls="note" aria-label="展开摘要" disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4Z"/></svg>
+                拾笺<span class="preview"></span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <button type="button" class="heart" title="标为重点" aria-label="标为重点" aria-pressed="false" disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3.5 12.6C-2 6 6-1 12 6c6-7 14 0 8.5 6.6Z"/></svg>
+            </button>
+            <button type="button" class="edit" title="编辑摘要" aria-label="编辑摘要" disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l4 4M4 20l4.5-1L21 6.5a2 2 0 0 0 0-3l-.5-.5a2 2 0 0 0-3 0L5 15.5Z"/></svg>
+            </button>
+        </header>
+        <div class="note" id="note" hidden>
+            <div class="warning" hidden>摘要已完整提取，请核对格式。</div>
+            <p></p>
+            <button class="scope" type="button" hidden>设置提取范围</button>
+            <div class="editor" hidden>
+                <textarea aria-label="楼层摘要" placeholder="填写这一楼的摘要"></textarea>
+                <footer>
+                    <small role="status"></small>
+                    <button type="button" class="cancel">取消</button>
+                    <button type="button" class="save">保存摘要</button>
+                </footer>
+            </div>
+        </div>
+    </section>
+</body>
+</html>

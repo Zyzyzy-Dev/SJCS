@@ -1,5 +1,7 @@
-import { state, get, currentView, replacements, runtime } from './host.js';
-import { historyPlan } from './history.js';
+// 对接酒馆聊天补全预览，更新临时历史和令牌计数。
+import { state, get, currentView, runtime } from './session.js';
+import { replacements } from './generation.js';
+import { historyPlan } from '../features/history.js';
 import { stageHistory } from './visibility.js';
 
 // ST skips extension interceptors during the prompt manager's dry run. Work

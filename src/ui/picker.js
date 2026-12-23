@@ -1,5 +1,6 @@
-import { inspectFields, selectFields } from './fields.js';
-import { sampleFor, saveRule } from './host.js';
+// 交互式选择摘要字段；在此窗口内预览，保存时仅提交字段规则。
+import { inspectFields, selectFields } from '../features/fields.js';
+
 
 export function ruleName(rule) {
     if(rule?.waiting) return '等待新摘要';
@@ -16,8 +17,7 @@ function fromRule(rule) {
     return {shape,parts:fields.map(name=>({name,value:''}))};
 }
 
-export function mountPicker(root,s,key,done) {
-    const sample=sampleFor(s,key);
+export function mountPicker(root,s,{source:sample,target:key},saveSelection) {
     root.innerHTML='<div class="gf-tools"><small class="gf-source"></small><span></span>'+
         '<button type="button" class="gf-paste">粘贴格式</button><button type="button" class="gf-wait">下条再选</button></div>'+
         '<textarea class="gf-template" hidden rows="5" aria-label="摘要格式或样例" placeholder="粘贴一条完整摘要或预设中的摘要格式，可带外层标签"></textarea>'+
@@ -51,7 +51,7 @@ export function mountPicker(root,s,key,done) {
         source=area.hidden?sample:null;
         raw=source?.raw||area.value.trim();
         if(area.hidden && !source) raw='';
-        parsed=raw?inspectFields(raw,source?undefined:s.tags.note):area.hidden?fromRule(s.rule):{parts:[],shape:''};
+        parsed=raw?inspectFields(raw,source?undefined:s.note):area.hidden?fromRule(s.rule):{parts:[],shape:''};
         q('.gf-source').textContent=!area.hidden?'粘贴样例':source?
             (source.review?'已完整提取':'摘要样例')+' · #'+source.end:key?'本楼没有可用的完整样例':'当前预设';
         paste.textContent=area.hidden?'粘贴格式':'返回';
@@ -72,10 +72,7 @@ export function mountPicker(root,s,key,done) {
         preview();
     }
     function commit(next) {
-        try {
-            saveRule(s,next,next?.waiting?null:source,!!(source && !next?.waiting && apply.checked));
-            done();
-        } catch(e) {problem.textContent=e.message;}
+        saveSelection(next,!!(source && !next?.waiting && apply.checked),!!(source && !next?.waiting));
     }
     fields.onchange=()=>preview();
     paste.onclick=()=>{area.hidden=!area.hidden;render();if(!area.hidden) area.focus();};

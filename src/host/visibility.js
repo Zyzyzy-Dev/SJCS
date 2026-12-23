@@ -1,7 +1,5 @@
-// ST swaps "extra" when a swipe changes. Visibility belongs to the message
-// itself, so keep ownership beside is_system, independent of the selected swipe.
-const marked=m=>m?.sjcs_hidden===1 || m?.sjcs_hidden===2;
-export const managed=m=>!!m?.is_system && marked(m) && !m.extra?.bbs_hidden;
+// 同步酒馆的原生隐藏标记，为生成与预览还原消息位置。
+import { managed, marked } from '../features/ownership.js';
 
 // Mirror ST's hideChatMessageRange switch and DOM update, but batch every
 // range into one chat save. Never adopt an already hidden message.

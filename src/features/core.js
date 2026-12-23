@@ -1,5 +1,6 @@
+// 逐楼摘要的提取、候选身份、有效总结树与合并批次计算。
 import { selectFields } from './fields.js';
-import { managed } from './visibility.js';
+import { managed } from './ownership.js';
 import { knownTime } from './history.js';
 
 // Pure chat projection. Never change the host's messages or infer identity from a floor number.
