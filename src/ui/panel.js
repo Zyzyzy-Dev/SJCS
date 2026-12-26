@@ -2,15 +2,25 @@
 import { connectHost } from './client.js';
 import { icon,button,check,list,config } from './render.js';
 import { mountPicker } from './picker.js';
+import { createChannels } from './channels.js';
 
 const q=selector=>document.querySelector(selector);
 const body=q('.gf-body'),folds=new Set();
 let screen,editing='',base='',ticket=0;
+const channels=createChannels(command);
 const notify=text=>{q('[role=status]').textContent=text;};
 const send=connectHost('panel',({type,payload:p})=>{
     if(type==='screen') return display(p);
     if(!screen || screen.scope!==p.scope) return;
     if(type==='status') return notify(p.message);
+    if(type==='channelDraft'||type==='channelResult') return channels.receive(type,p);
+    if(type==='summaryTested') {
+        const button=q('[data-act=test-summary]');
+        if(button) button.disabled=!screen.data.profile;
+        const status=q('.gf-summary-status');
+        if(status) status.textContent=p.message;
+        return notify(p.message);
+    }
     if(type==='tested') {
         const test=q('[data-act=test]');
         if(test) test.disabled=false;
@@ -47,6 +57,7 @@ function edit(key) {
 function display(next) {
     const changed=screen?.scope!==next.scope, previous=screen;
     if(changed) folds.clear();
+    if(changed || next.page!=='config') channels.close();
     const reset=changed || next.reset || screen?.page!==next.page;
     if(reset) editing='';
     screen=next;
@@ -135,6 +146,11 @@ document.addEventListener('click',event=>{
             return;
         }
         case 'heart': case 'choose': case 'gap': return command(act,{key});
+        case 'channel': return channels.open(key||'');
+        case 'test-summary':
+            control.disabled=true;
+            q('.gf-summary-status').textContent='正在测试连接…';
+            return command('testSummary');
         case 'test': control.disabled=true; return command('test');
         case 'config': case 'export': case 'stop': case 'add': case 'minus': case 'more': return command(act);
         case 'edit': case 'back': {

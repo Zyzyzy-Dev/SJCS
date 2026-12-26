@@ -1,10 +1,12 @@
 // 读取用户授权的角色、人设与世界书片段并核对预算。
+import { referenceTarget } from './connections.js';
+
 // Only inspect the selected card's books. A full tavern WI scan also includes
 // global, persona and chat lore and can update the author's note.
 const clean=v=>typeof v==='string'?v.trim():'';
 const list=x=>Array.isArray(x)?x:[];
 const filename=card=>clean(card?.avatar).replace(/\.[^/.]+$/,'');
-export const usesReference=s=>!!(s.id && !s.ctx.groupId && s.prefs.profile && s.prefs.refs?.[s.id]===s.prefs.profile);
+export const usesReference=s=>!!(s.id && !s.ctx.groupId && s.prefs.profile && s.prefs.refs?.[s.id] && s.prefs.refs[s.id]===referenceTarget(s));
 export function identity(ctx){
     const c=ctx.characters?.[ctx.characterId];
     return JSON.stringify([ctx.characterId,c?.avatar,ctx.name1,ctx.powerUserSettings?.persona_description]);

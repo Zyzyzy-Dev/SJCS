@@ -1,0 +1,63 @@
+/* 副 API 弹窗沿用面板色板。短屏仅滚动字段，保留操作区和反馈。 */
+.gf-channel {
+    --inset: 18px;
+    width: min(480px, 96vw);
+    max-width: 96vw;
+    max-height: 96vh;
+    max-height: 96dvh;
+    overflow: auto;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 15px;
+    color: var(--ink);
+    background: var(--surface);
+    box-shadow: 0 14px 48px rgb(0 0 0 / .28);
+}
+.gf-channel[open] { display: flex; flex-direction: column; }
+.gf-channel::backdrop { background: rgb(0 0 0 / .48); }
+.gf-channel :is(header, footer) {
+    flex: none;
+    padding: 12px var(--inset);
+    background: var(--paper);
+}
+.gf-channel header { justify-content: space-between; border-bottom: 1px solid var(--line); }
+.gf-channel strong { font-size: 1.12rem; }
+.gf-channel-body {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    padding: 12px var(--inset) 16px;
+}
+.gf-channel label { min-height: 0; margin: 0 0 5px; font-weight: 600; }
+.gf-channel label:not(:first-child)[for] { margin-top: 12px; }
+.gf-channel small { display: block; font-weight: 400; }
+.gf-channel input + small { margin-top: 4px; }
+.gf-channel :is(input,select), .gf-channel label input[type=number] { width: 100%; min-width: 0; }
+.gf-channel select { margin-top: 8px; }
+.gf-channel-row { display: flex; gap: 9px; align-items: center; }
+.gf-channel-row button { flex: none; }
+.gf-channel details {
+    margin: 10px 0 12px;
+    padding: 0;
+    border-block: 1px solid var(--line);
+    font-size: .92rem;
+}
+.gf-channel summary { padding-block: 9px; }
+.gf-channel-limits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.gf-channel-limits label { display: grid; gap: 4px; margin-bottom: 12px; font-weight: 400; }
+.gf-channel-status:not(:empty) { flex: none; max-height: 18vh; overflow: auto; padding: 8px var(--inset); background: var(--wash); }
+.gf-channel footer { border-top: 1px solid var(--line); }
+.gf-channel [data-channel-action=delete] { color: var(--heart); margin-right: auto; }
+.gf-channel [data-channel-action=save] {
+    background: var(--accent);
+    border-color: transparent;
+    color: var(--paper);
+    font-weight: 600;
+}
+.gf-channel [data-channel-action=save]:hover:not(:disabled) { background: var(--ink); }
+@media (max-width: 520px), (max-height: 480px) {
+    .gf-channel { --inset: 12px; }
+    .gf-channel :is(header, footer) { padding-block: 9px; }
+    .gf-channel-row { gap: 6px; }
+}

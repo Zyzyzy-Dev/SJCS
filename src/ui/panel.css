@@ -100,6 +100,17 @@ header > span, .gf-tools > span { flex: 1; }
     scrollbar-width: thin;
 }
 
+/* 总结连接与副 API。 */
+.gf-summary-api .gf-tools { margin: 10px 0; }
+.gf-summary-api .gf-summary-status { flex: 1 1 170px; }
+.gf-route { display:flex; justify-content:space-between; gap:12px; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); }
+.gf-route div { min-width:0; font-size:.92rem; }
+.gf-route button { flex:none; }
+.gf-summary-api .gf-prompt-head h4 { margin:0; }
+@media (max-width: 480px) {
+    .gf-summary-api label select { width:100%; }
+}
+
 /* 分层列表与逐楼操作。 */
 nav {
     border-radius: 12px;

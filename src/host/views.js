@@ -2,6 +2,7 @@
 import { mergeable } from '../features/core.js';
 import { small,large,summarize,messagesFor } from '../features/model.js';
 import { usesReference,referenceRule } from './reference.js';
+import { channels,currentLabel } from './connections.js';
 import { currentView, runtime } from './session.js';
 
 function preview(s){
@@ -32,6 +33,8 @@ export function settingsView(s) {
     const {prefs:p,tags,rule}=s;
     return {
         preset:s.preset,note:tags.note,body:tags.body,
+        currentName:currentLabel(s.ctx),
+        channels:channels(p).map(({id,name,model})=>({id,name,model})),
         rule:rule?.waiting?{waiting:true}:rule?.chosen?{shape:rule.shape,chosen:[...rule.chosen]}:null,
         profiles:profilesFor(s.ctx),auto:p.auto,keep:p.keep,reserve:p.reserve,users:p.users,
         stripNote:p.stripNote,floorPanel:!!p.floorPanel,mode:p.mode,limits:[...p[p.mode]],

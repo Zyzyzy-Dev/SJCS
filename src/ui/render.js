@@ -17,6 +17,12 @@ const select=(k,label,val,opts)=>'<label>'+label+'<select data-k="'+k+'">'+opts.
 export function config(s,openDetails) {
     const p=s.data,tags=p;
     const opts=[['','请选择连接配置'],...p.profiles.map(o=>[o.id,o.name])];
+    const summaryOpts=[['','请选择总结连接'],['@current','酒馆当前连接'],
+        ...p.channels.map(c=>[c.id,'副 API · '+c.name]),...opts.slice(1)];
+    if(!summaryOpts.some(([id])=>id===p.profile)) summaryOpts.push([p.profile,'原连接不可用，请重新选择']);
+    const selected=p.channels.find(c=>c.id===p.profile);
+    const source=p.profile==='@current'?(p.currentName?'跟随酒馆 · '+p.currentName:'当前没有可用的聊天补全模型，请先在酒馆选择。'):
+        selected?'副 API · '+selected.model:p.profile?'使用酒馆连接管理器保存的配置。':'可跟随酒馆当前的聊天补全，选择已保存的连接档，或添加独立的副 API。';
     const levels=p.limits.map((n,i)=>input('limit.'+i,
         'L'+(i+1)+(p.mode==='tokens'?' · 输入 Token':i?' · L'+i+' 条数':'（小总结）· 摘要数'),n,
         p.mode==='tokens'?1:i?2:1,10000000)).join('');
@@ -34,13 +40,18 @@ export function config(s,openDetails) {
         input('reserve','总结时保留摘要数',p.reserve,0,9999)+
         '<small>近期正文之外，再留下这么多条最新摘要，暂不合并。设为 0 不额外保留。</small>'+
         check('users','小总结带上我的发言',p.users)+'<small>不抢话预设建议开启。发送 L0 时保留你的发言，合并时只在 L1 加入。</small>'+
+        check('reference','总结时参考角色设定',p.reference)+
+        '<small>'+(p.group?'群聊暂不支持此项。':!s.available||!p.profile?'请先打开单人聊天，在下方「总结 API 设置」中选择连接。':'仅对本聊天和所选连接生效。每层总结会发送角色描述、性格、场景、U 人设，以及角色世界书的常驻和关键词命中条目。可能增加费用。')+'</small>'+
         select('mode','触发方式',p.mode,[['counts','按条数'],['tokens','按 Token']])+levels+
         '<div class="gf-tools">'+button('add','＋ 添加层级')+(p.limits.length>2?button('minus','移除末层'):'')+'</div>'+
         '<small>更高层沿用末项。'+(p.mode==='tokens'?'使用酒馆当前分词器估算，可能与总结模型不同。':'首次合并带上开场白，不占摘要数。玩家发言不计数。')+'</small></section>'+
-        '<section><h3>总结连接</h3>'+select('profile','酒馆连接',p.profile,opts)+
-        '<small>请在酒馆连接管理器保存可用配置。选择后，待总结材料会发送至对应服务，可能产生费用。</small>'+
-        check('reference','总结时参考角色设定',p.reference)+
-        '<small>'+(p.group?'群聊暂不支持此项。':!s.available||!p.profile?'请先打开单人聊天并选择总结连接。':'仅对本聊天和所选连接生效。每层总结会发送角色描述、性格、场景、U 人设，以及角色世界书的常驻和关键词命中条目。可能增加费用。')+'</small>'+
+        '<section class="gf-summary-api"><h3>总结 API 设置</h3>'+select('profile','总结使用',p.profile,summaryOpts)+
+        '<small>'+esc(source)+'</small><div class="gf-tools">'+
+        button('test-summary','测试连接',p.profile?'':'disabled')+'<small class="gf-summary-status" aria-live="polite"></small></div>'+
+        '<small>测试只发送固定短消息。合并时会发送本批材料，可能产生费用。失败时不会切换渠道。</small>'+
+        '<div class="gf-prompt-head"><h4>副 API</h4>'+button('channel','＋ 添加渠道')+'</div>'+
+        p.channels.map(c=>'<div class="gf-route"><div><b>'+esc(c.name)+'</b>'+(selected===c?' · 使用中':'')+
+            '<small>'+esc(c.model)+'</small></div>'+button('channel','编辑','data-key="'+esc(c.id)+'"')+'</div>').join('')+
         fold('prompts','编辑总结提示词',
             '<div class="gf-prompt-head"><h4>破限提示词 · 可选</h4>'+button('reset','清空','data-prompt="preamble"')+'</div><textarea aria-label="破限提示词" data-k="preamble" rows="3" placeholder="留空不发送。填写后作为总结请求的第一条系统消息。">'+esc(p.preamble)+'</textarea>'+
             '<small>当前账号共用，仅用于各层总结。</small>'+

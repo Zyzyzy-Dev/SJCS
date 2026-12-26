@@ -1,5 +1,5 @@
 // 管理酒馆侧的 iframe 通道，按来源窗口分发消息并同步五项主题值。
-import { packet, receive, themeKeys } from '../bridge/protocol.js';
+import { packet, receive, receivePrivate, themeKeys } from '../bridge/protocol.js';
 
 const peers=new Map();
 let timer,previous;
@@ -27,16 +27,28 @@ export function connectFrame(frame,kind,onMessage) {
     const peer=frame.contentWindow;
     const origin=location.origin;
     if(!peer || origin==='null') throw new Error('拾笺无法建立同源窗口连接');
-    let ready=false;
+    let ready=false,editor;
     function send(type,payload) {
         if(!ready || !frame.isConnected || frame.contentWindow!==peer) return;
-        peer.postMessage(packet('host',kind,type,payload),origin);
+        const data=packet('host',kind,type,payload);
+        if(type!=='channelDraft') return peer.postMessage(data,origin);
+        editor?.close();
+        const {port1,port2}=new MessageChannel();
+        editor=port1;
+        port1.onmessage=event=>{
+            if(!ready || editor!==port1 || !frame.isConnected || frame.contentWindow!==peer) return;
+            const msg=receivePrivate(event.data);
+            if(msg && msg.payload.scope===payload.scope && msg.payload.ticket===payload.ticket) onMessage(msg);
+        };
+        peer.postMessage(data,origin,[port2]);
     }
     function accept(event) {
         if(!frame.isConnected || frame.contentWindow!==peer) return;
         const message=receive(event,peer,origin,'ui',kind);
         if(!message) return;
         if(message.type==='ready') {
+            editor?.close();
+            editor=undefined;
             ready=true;
             send('theme',readTheme());
         }
@@ -44,6 +56,7 @@ export function connectFrame(frame,kind,onMessage) {
     }
     function dispose() {
         ready=false;
+        editor?.close();
         peers.delete(peer);
         if(!peers.size) {
             window.removeEventListener('message',dispatch);

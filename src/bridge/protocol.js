@@ -49,7 +49,13 @@ const row=shape({key,end:floor,eligible:bool,held:bool,detached:bool,stripped:bo
 const archive=shape({id:key,level,start:floor,end:floor,text,held:bool,root:bool,children:int(1)});
 const summary=v=>shape({tab,rows:list(v?.tab===0?row:archive),count:floor,missing:floor,gap:short,
     levels:list(level),held:bool,nested:bool,focus:short,edit:bool})(v);
+const channelId=id=>text(id) && /^@side:[a-f0-9]{32}$/.test(id);
+const draftId=id=>id===''||channelId(id);
+const action=oneOf('models','test','save','delete');
+const channelFields={ticket:scope,name:v=>text(v)&&v.length<=80,url:v=>text(v)&&v.length<=2048,
+    model:short,maxTokens:int(1,60000),timeout:int(1,1800)};
 const config=shape({
+    currentName:text,channels:list(shape({id:channelId,name:short,model:short})),
     preset:text, note:short,body:short,rule,profiles:list(shape({id:short,name:text})),
     auto:bool,keep:settings.keep,reserve:settings.reserve,users:bool,stripNote:bool,floorPanel:bool,
     mode:settings.mode,limits:list(number),profile:short,reference:bool,group:bool,
@@ -61,20 +67,26 @@ const screen=v=>shape({scope,on:bool,title:text,available:bool,busy:bool,status:
 const incoming={
     floor:{ready:empty,height:shape({height:int(1,100000)}),heart:empty,choose:empty,save:shape({text,base:text})},
     panel:{ready:empty,close:empty,list:command({tab}),config:active,more:active,export:active,
+        editChannel:command({id:draftId}),endChannel:command({ticket:scope}),testSummary:active,
         setting,add:active,minus:active,reset:command({key:promptKey}),test:active,stop:active,
         jump:command({index:floor}),locate:command({index:floor}),merge:command({level}),
         delete:item,heart:item,retry:item,gap:item,choose:item,save:command({key,text,base:text}),
         sample:active,rule:command({ticket:scope,rule,apply:bool,fromSample:bool})},
 };
+// 只有从已验证的 channelDraft 获得的独立端口能提交新密钥。
+const privateCommands={panel:{channelAction:command({...channelFields,action,secret:v=>text(v)&&v.length<=8192})}};
 const outgoing={
     floor:{theme,floor:note,result:shape({ok:bool,message:text})},
     panel:{theme,screen,status:command({message:text}),sample:command({ticket:scope,target:bool,
         source:s=>s===null || shape({raw:text,end:floor,review:bool})(s)}),
+        channelDraft:command({...channelFields,id:draftId,hasKey:bool}),
+        channelResult:command({ticket:scope,action,ok:bool,message:text,models:list(short)}),
+        summaryTested:command({message:text}),
         ruleResult:command({ticket:scope,ok:bool,message:text}),tested:command({message:text})},
 };
 const channel='sjcs.ui.1';
 function valid(direction,frame,type,payload) {
-    const table=direction==='host'?outgoing:direction==='ui'?incoming:null;
+    const table=direction==='host'?outgoing:direction==='ui'?incoming:direction==='private'?privateCommands:null;
     return !!table && Object.hasOwn(table,frame) && text(type) && Object.hasOwn(table[frame],type) && table[frame][type](payload);
 }
 export function packet(direction,frame,type,payload) {
@@ -83,7 +95,12 @@ export function packet(direction,frame,type,payload) {
 }
 export function receive(event,peer,origin,direction,frame) {
     if(!peer || !origin || origin==='null' || origin==='*' || event.source!==peer || event.origin!==origin) return;
-    const m=event.data;
+    if(direction==='host'||direction==='ui') return unpack(event.data,direction,frame);
+}
+export function receivePrivate(data) {
+    return unpack(data,'private','panel');
+}
+function unpack(m,direction,frame) {
     if(!record(m) || Object.keys(m).length!==4 || m.channel!==channel || m.frame!==frame) return;
     if(valid(direction,frame,m.type,m.payload)) return m;
 }

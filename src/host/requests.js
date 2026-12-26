@@ -1,23 +1,54 @@
-// 通过酒馆连接管理器请求模型，处理取消和超时。
+// 在当前聊天补全、酒馆连接档和副 API 之间显式分流，失败时不自动改道。
 import { messagesFor } from '../features/model.js';
+import { KEY } from '../features/core.js';
+import { CURRENT,SIDE,currentPayload,savedOverrides,findChannel } from './connections.js';
+import { sideCompletion } from './side-api.js';
 
 export async function request(ctx,profile,system,data,max,signal,preamble='') {
     if(!profile) throw Error('请先选择酒馆连接配置');
-    const service=ctx.ConnectionManagerRequestService;
-    let supported=false;
-    try { supported=service?.getSupportedProfiles().some(p=>p.id===profile); }
-    catch { /* Do not expose connection manager diagnostics in UI messages. */ }
-    if(!supported) throw Error('该连接不可用，请检查酒馆连接管理器');
+    if(signal?.aborted) throw Error('请求已取消或超时');
+    const messages=messagesFor(system,data,preamble);
+    if(profile.startsWith(SIDE)) {
+        const ch=findChannel(ctx.extensionSettings[KEY],profile);
+        return sideCompletion(ctx,ch,messages,max,signal);
+    }
+    let invoke;
+    if(profile===CURRENT) {
+        const payload=currentPayload(ctx,messages,max);
+        if(!ctx.ChatCompletionService?.processRequest) throw Error('酒馆当前版本不支持独立聊天补全请求');
+        invoke=()=>ctx.ChatCompletionService.processRequest(payload,{},true,signal);
+    } else {
+        const service=ctx.ConnectionManagerRequestService;
+        let saved;
+        try { saved=service?.getSupportedProfiles().find(p=>p.id===profile); }
+        catch { /* 不转发渠道内部诊断。 */ }
+        if(!saved) throw Error('该连接不可用，请检查酒馆连接管理器');
+        const overrides=savedOverrides(ctx,saved);
+        invoke=()=>service.sendRequest(profile,messages,max,
+            {stream:false,extractData:true,includePreset:false,includeInstruct:false,signal},overrides);
+    }
     let result;
     try {
-        result=await service.sendRequest(profile,messagesFor(system,data,preamble),max,
-            {stream:false,extractData:true,includePreset:false,includeInstruct:false,signal});
+        result=await invoke();
     } catch {
-        throw Error(signal.aborted?'请求已取消或超时':'请求失败，请检查所选连接、模型和上下文长度');
+        if(signal?.aborted) throw Error('请求已取消或超时');
+        if(profile===CURRENT && ctx.chatCompletionSettings?.chat_completion_source==='vertexai')
+            throw Error('Vertex AI 请求失败，请检查酒馆认证方式、区域、项目和模型权限');
+        throw Error('请求失败，请检查所选连接、模型和上下文长度');
     }
-    if(signal.aborted) throw Error('请求已取消或超时');
+    if(signal?.aborted) throw Error('请求已取消或超时');
     if(typeof result?.content!=='string' || !result.content.trim()) throw Error('模型没有返回文本');
     return result.content;
+}
+
+export async function probeSummary(ctx,profile,draft,controller) {
+    const ping='这是一次连接测试。只回复 OK。';
+    const limit=1024;
+    const result=await bounded(controller,Math.min(draft?.timeout||60,60)*1000,signal=>draft?
+        sideCompletion(ctx,draft,[{role:'user',content:ping}],limit,signal):
+        request(ctx,profile,ping,{test:true},limit,signal));
+    if(!result?.trim()) throw Error('没有收到模型回复');
+    return '连接成功，已收到模型回复';
 }
 export async function bounded(controller,ms,fn) {
     const {signal}=controller;

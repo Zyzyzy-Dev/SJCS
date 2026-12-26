@@ -27,6 +27,7 @@ function show(key='') {
     let peer;
     function close() {
         if(dialog!==shell) return;
+        controller?.dispose();
         peer?.dispose();
         dialog=controller=null;
         if(shell.open) shell.close();

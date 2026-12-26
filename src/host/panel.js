@@ -4,13 +4,16 @@ import { state, enable, currentView, runtime, savePrefs, cancel, syncVisibility 
 import { merge, deleteSummary } from './summary.js';
 import { editLeaf, sampleFor, saveRule } from './notes.js';
 import { profilesFor,listView,settingsView } from './views.js';
-import { bounded,request } from './requests.js';
+import { bounded,request,probeSummary } from './requests.js';
+import { CURRENT,findChannel,referenceTarget } from './connections.js';
+import { channelDraft,readDraft,storeChannel,listModels } from './side-api.js';
 
 function changeSetting(s,k,value) {
     const p=s.prefs;
     if(k==='reference') {
         if(!s.id || !p.profile || s.ctx.groupId) throw Error('请先打开单人聊天并选择总结连接');
-        if(value) p.refs[s.id]=p.profile;
+        if(value && !referenceTarget(s)) throw Error('当前连接尚未就绪，请先检查总结 API 设置');
+        if(value) p.refs[s.id]=referenceTarget(s);
         else delete p.refs[s.id];
     } else if(k==='note'||k==='body') {
         value=tagName(value);
@@ -23,7 +26,8 @@ function changeSetting(s,k,value) {
         p[p.mode][i]=value;
     } else {
         // Keys and types are allowlisted in the message schema.
-        if((k==='profile'||k==='judge') && value && !profilesFor(s.ctx).some(o=>o.id===value))
+        const special=k==='profile' && (value===CURRENT || !!findChannel(p,value));
+        if((k==='profile'||k==='judge') && value && !special && !profilesFor(s.ctx).some(o=>o.id===value))
             throw Error('连接已变化，请重新选择');
         p[k]=value;
     }
@@ -54,7 +58,16 @@ async function testJudge(s) {
 // raw samples for checking stale writes stay on this side of the channel.
 export function createPanel(send,close,initialKey='') {
     let page=initialKey?'config':'list',target=initialKey,tab=0,limit=40,scope=1,ticket=0;
-    let sample,testingScope,ready=false;
+    let sample,testingScope,ready=false,editor,probe;
+    function endEditor() {
+        editor?.job?.abort();
+        editor=undefined;
+    }
+    function dispose() {
+        endEditor();
+        probe?.abort();
+        probe=undefined;
+    }
     function identity(s) {return [s.id,s.tagId,s.ctx.chatMetadata?.[KEY]];}
     let context=identity(state());
     function changed(s) {return context.some((x,i)=>x!==identity(s)[i]);}
@@ -62,6 +75,7 @@ export function createPanel(send,close,initialKey='') {
         if(!ready) return;
         const s=state();
         if(changed(s)) {
+            dispose();
             context=identity(s);scope++;
             tab=0;page='list';target='';limit=40;sample=null;reset=true;focus='';edit=false;
         }
@@ -96,13 +110,62 @@ export function createPanel(send,close,initialKey='') {
             send('ruleResult',{scope,ticket:p.ticket,ok:false,message:e.message});
         }
     }
+    async function runChannel(s,p) {
+        const active=editor;
+        if(!active || active.ticket!==p.ticket || active.job) return;
+        const {previous}=active;
+        function reply(ok,message,models=[]) {
+            if(editor===active && !changed(state()))
+                send('channelResult',{scope,ticket:p.ticket,action:p.action,ok,message,models});
+        }
+        try {
+            if(previous && findChannel(s.prefs,previous.id)!==previous)
+                return reply(false,'渠道已变化，请重新打开');
+            const value=p.action==='delete'?null:readDraft(p,previous);
+            if(p.action==='save'||p.action==='delete') {
+                storeChannel(s.prefs,previous,value);
+                savePrefs();
+                runtime.status=value?'已保存并选用副 API':'已删除副 API';
+                reply(true,runtime.status);
+                endEditor();
+                refresh(true);
+                return;
+            }
+            active.job=new AbortController();
+            if(p.action==='models') {
+                const models=await bounded(active.job,30000,signal=>listModels(s.ctx,value,signal));
+                return reply(true,'已拉取 '+models.length+' 个模型',models);
+            }
+            const result=await probeSummary(s.ctx,'',value,active.job);
+            reply(true,result);
+        } catch(e) {
+            reply(false,e.message||'副 API 操作失败');
+        } finally {active.job=undefined;}
+    }
+    async function testSummary(s) {
+        if(probe) return;
+        const id=scope,target=referenceTarget(s),profile=s.prefs.profile;
+        const controller=probe=new AbortController();
+        let message;
+        try {
+            message=await probeSummary(s.ctx,profile,findChannel(s.prefs,profile),controller);
+        } catch(e) { message=e.message||'连接测试失败'; }
+        finally {
+            if(probe===controller) {
+                probe=undefined;
+                const now=state();
+                if(id===scope && page==='config' && !changed(now))
+                    send('summaryTested',{scope,message:target===referenceTarget(now)?message:'连接已变化，请重新测试'});
+            }
+        }
+    }
     async function handle({type,payload:p}) {
         if(type==='ready') {
             ready=true;
             refresh(true,target);
             return;
         }
-        if(type==='close') return close();
+        if(type==='close') {dispose();return close();}
         const s=state(),prefs=s.prefs;
         if(!ready || p.scope!==scope || changed(s)) return refresh(true);
         if(type==='setting' && p.key==='enabled') {
@@ -116,10 +179,21 @@ export function createPanel(send,close,initialKey='') {
             return;
         }
         if(type==='list'||type==='config') {
+            dispose();
             page=type;tab=p.tab??0;target='';limit=40;sample=null;
             return refresh(true);
         }
         if(page==='config') {
+            if(type==='testSummary') return testSummary(s);
+            if(type==='editChannel') {
+                endEditor();
+                const previous=p.id?findChannel(prefs,p.id):undefined;
+                if(p.id && !previous) return notify('渠道已被删除');
+                editor={previous,ticket:++ticket};
+                return send('channelDraft',{scope,...channelDraft(previous,ticket)});
+            }
+            if(type==='endChannel' && editor?.ticket===p.ticket) return endEditor();
+            if(type==='channelAction') return runChannel(s,p);
             if(type==='sample') return showSample(s);
             if(type==='rule') return commit(p);
             if(type==='test' && prefs.recall && testingScope!==scope) {
@@ -190,5 +264,5 @@ export function createPanel(send,close,initialKey='') {
             refresh(true);
         }
     }
-    return {handle,refresh,choose};
+    return {handle,refresh,choose,dispose};
 }
