@@ -1,6 +1,6 @@
 // 主面板交互和草稿状态。只操作自己的 document，由宿主校验并执行命令。
 import { connectHost } from './client.js';
-import { icon,button,check,list,config } from './render.js';
+import { icon,button,check,list,config,canUseSummary } from './render.js';
 import { mountPicker } from './picker.js';
 import { createChannels } from './channels.js';
 
@@ -16,7 +16,7 @@ const send=connectHost('panel',({type,payload:p})=>{
     if(type==='channelDraft'||type==='channelResult') return channels.receive(type,p);
     if(type==='summaryTested') {
         const button=q('[data-act=test-summary]');
-        if(button) button.disabled=!screen.data.profile;
+        if(button) button.disabled=!canUseSummary(screen.data);
         const status=q('.gf-summary-status');
         if(status) status.textContent=p.message;
         return notify(p.message);
@@ -78,7 +78,7 @@ function display(next) {
     body.innerHTML=isList?list(next,editing):config(next,folds);
     body.scrollTop=scroll;
     if(!isList) {
-        q('[data-k=reference]').disabled=next.data.group || !next.available || !next.data.profile;
+        q('[data-k=reference]').disabled=next.data.group || !next.available || !canUseSummary(next.data);
         showPicker();
         if(next.pick) q('[data-fold=fields]').scrollIntoView({block:'start'});
     } else if(next.data.focus) {

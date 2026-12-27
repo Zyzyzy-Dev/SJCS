@@ -5,6 +5,7 @@ import { merge, deleteSummary } from './summary.js';
 import { editLeaf, sampleFor, saveRule } from './notes.js';
 import { profilesFor,listView,settingsView } from './views.js';
 import { bounded,request,probeSummary } from './requests.js';
+import { EDITOR,editorTarget } from './editor-api.js';
 import { CURRENT,findChannel,referenceTarget } from './connections.js';
 import { channelDraft,readDraft,storeChannel,listModels } from './side-api.js';
 
@@ -26,7 +27,7 @@ function changeSetting(s,k,value) {
         p[p.mode][i]=value;
     } else {
         // Keys and types are allowlisted in the message schema.
-        const special=k==='profile' && (value===CURRENT || !!findChannel(p,value));
+        const special=k==='profile' && (value===CURRENT || (value.startsWith(EDITOR)?!!editorTarget(s.ctx,value):!!findChannel(p,value)));
         if((k==='profile'||k==='judge') && value && !special && !profilesFor(s.ctx).some(o=>o.id===value))
             throw Error('连接已变化，请重新选择');
         p[k]=value;
@@ -154,8 +155,11 @@ export function createPanel(send,close,initialKey='') {
             if(probe===controller) {
                 probe=undefined;
                 const now=state();
-                if(id===scope && page==='config' && !changed(now))
-                    send('summaryTested',{scope,message:target===referenceTarget(now)?message:'连接已变化，请重新测试'});
+                if(id===scope && page==='config' && !changed(now)) {
+                    const same=target===referenceTarget(now);
+                    if(!same || (profile.startsWith(EDITOR) && !target)) refresh(true);
+                    send('summaryTested',{scope,message:same?message:'连接已变化，请重新测试'});
+                }
             }
         }
     }

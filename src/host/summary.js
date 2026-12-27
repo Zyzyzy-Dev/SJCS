@@ -1,4 +1,5 @@
 // 调度分层合并、控制上下文预算，在删除总结或生成新总结后读回存档确认。
+import { EDITOR } from './editor-api.js';
 import { findChannel,referenceTarget } from './connections.js';
 import { request, bounded } from './requests.js';
 import { readBack, verify } from './storage.js';
@@ -62,6 +63,7 @@ export async function merge(level=null) {
         return status('请等正文生成结束');
     const epoch=tasks.version, stamp=stack(ctx), profile=prefs.profile, include=usesReference(s);
     const target=referenceTarget(s),timeout=findChannel(prefs,profile)?.timeout??600;
+    if(profile.startsWith(EDITOR) && !target) return status('编辑器方案已更改或不可用，请在「总结 API 设置」重新选择');
     const person=include?identity(ctx):null;
     const valid=()=>tasks.version===epoch && state().id===s.id && state().on && prefs.profile===profile &&
         get().chatMetadata[KEY]===book && referenceTarget(state())===target && stack(get())===stamp &&
@@ -119,7 +121,7 @@ export async function merge(level=null) {
             const maxOut=outputLimit(budget,input);
             status('正在合并 #'+batch[0].start+'–'+batch.at(-1).end+' → L'+(batch[0].level+1));
             tasks.job=new AbortController();
-            const raw=await bounded(tasks.job,timeout*1000,signal=>request(ctx,profile,spec.system,spec.data,maxOut,signal,preamble));
+            const raw=await bounded(tasks.job,timeout*1000,signal=>request(ctx,profile,spec.system,spec.data,maxOut,signal,preamble,valid));
             if(!valid()) break;
             const node=makeNode(batch,spec.inputs,raw);
             if(book.nodes.some(n=>n.id===node.id)) throw Error('这批来源已合并，请刷新后核对');

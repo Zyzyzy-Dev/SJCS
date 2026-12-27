@@ -54,7 +54,10 @@ const draftId=id=>id===''||channelId(id);
 const action=oneOf('models','test','save','delete');
 const channelFields={ticket:scope,name:v=>text(v)&&v.length<=80,url:v=>text(v)&&v.length<=2048,
     model:short,maxTokens:int(1,60000),timeout:int(1,1800)};
+const editor=shape({id:v=>short(v)&&/^@editor:[a-z0-9-]+:[a-z0-9-]+$/.test(v),
+    name:short,group:short,source:short,model:short,error:short});
 const config=shape({
+    editors:list(editor),
     currentName:text,channels:list(shape({id:channelId,name:short,model:short})),
     preset:text, note:short,body:short,rule,profiles:list(shape({id:short,name:text})),
     auto:bool,keep:settings.keep,reserve:settings.reserve,users:bool,stripNote:bool,floorPanel:bool,

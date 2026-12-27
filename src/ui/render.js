@@ -12,17 +12,47 @@ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 export const button=(act,label,attrs='')=>'<button type="button" data-act="'+act+'" '+attrs+'>'+label+'</button>';
 const input=(k,label,val,min,max)=>'<label>'+label+'<input type="number" data-k="'+k+'" min="'+min+'" max="'+max+'" value="'+val+'"></label>';
 export const check=(k,label,val)=>'<label>'+label+'<input type="checkbox" data-k="'+k+'" '+(val?'checked':'')+'></label>';
-const select=(k,label,val,opts)=>'<label>'+label+'<select data-k="'+k+'">'+opts.map(([v,t])=>'<option value="'+esc(v)+'" '+(v===val?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label>';
+const options=(items,value)=>items.map(([id,label,disabled])=>'<option value="'+esc(id)+'" '+
+    (id===value?'selected ':'')+(disabled?'disabled':'')+'>'+esc(label)+'</option>').join('');
+const select=(k,label,val,opts,groups=[])=>'<label>'+label+'<select data-k="'+k+'">'+options(opts,val)+
+    groups.map(([name,items])=>'<optgroup label="'+esc(name)+'">'+options(items,val)+'</optgroup>').join('')+'</select></label>';
+
+export const canUseSummary=p=>!!p.profile && (!p.profile.startsWith('@editor:')||
+    p.editors.some(e=>e.id===p.profile&&!e.error));
+
+function summaryPicker(p) {
+    const items=[['','请选择总结连接'],['@current','酒馆当前连接']];
+    const groups=new Map();
+    for(const plan of p.editors) {
+        const group='预设更新编辑器'+(plan.group?' · '+plan.group:'');
+        if(!groups.has(group)) groups.set(group,[]);
+        groups.get(group).push([plan.id,plan.name+' · '+(plan.error||plan.model),!!plan.error]);
+    }
+    if(p.channels.length) groups.set('副 API',p.channels.map(c=>[c.id,'副 API · '+c.name]));
+    if(p.profiles.length) groups.set('酒馆连接档',p.profiles.map(c=>[c.id,c.name]));
+    if(!items.some(([id])=>id===p.profile) && ![...groups.values()].some(g=>g.some(([id])=>id===p.profile)))
+        items.push([p.profile,'原连接不可用，请重新选择',true]);
+    return select('profile','总结使用',p.profile,items,[...groups]);
+}
+
+function sourceHint(p) {
+    if(p.profile==='@current') return p.currentName?'跟随酒馆 · '+p.currentName:'当前没有可用的聊天补全模型，请先在酒馆选择。';
+    if(p.profile.startsWith('@editor:')) {
+        const plan=p.editors.find(e=>e.id===p.profile);
+        if(!plan || plan.error) return '编辑器方案已更改或不可用。总结已暂停，请重新选择。';
+        return ['预设更新编辑器',plan.group,plan.source,plan.model].filter(Boolean).join(' · ')+'。仅用于总结，不切换正文连接。';
+    }
+    const channel=p.channels.find(c=>c.id===p.profile);
+    if(channel) return '副 API · '+channel.model;
+    if(p.profile) return p.profiles.some(o=>o.id===p.profile)?'使用酒馆连接管理器保存的配置。':'原连接不可用，请重新选择。';
+    return p.editors.length?'可直接选用预设更新编辑器中的 API 方案，无需重复填写密钥。':
+        '可跟随酒馆当前的聊天补全，选择已保存的连接档，或添加独立的副 API。';
+}
 
 export function config(s,openDetails) {
     const p=s.data,tags=p;
     const opts=[['','请选择连接配置'],...p.profiles.map(o=>[o.id,o.name])];
-    const summaryOpts=[['','请选择总结连接'],['@current','酒馆当前连接'],
-        ...p.channels.map(c=>[c.id,'副 API · '+c.name]),...opts.slice(1)];
-    if(!summaryOpts.some(([id])=>id===p.profile)) summaryOpts.push([p.profile,'原连接不可用，请重新选择']);
     const selected=p.channels.find(c=>c.id===p.profile);
-    const source=p.profile==='@current'?(p.currentName?'跟随酒馆 · '+p.currentName:'当前没有可用的聊天补全模型，请先在酒馆选择。'):
-        selected?'副 API · '+selected.model:p.profile?'使用酒馆连接管理器保存的配置。':'可跟随酒馆当前的聊天补全，选择已保存的连接档，或添加独立的副 API。';
     const levels=p.limits.map((n,i)=>input('limit.'+i,
         'L'+(i+1)+(p.mode==='tokens'?' · 输入 Token':i?' · L'+i+' 条数':'（小总结）· 摘要数'),n,
         p.mode==='tokens'?1:i?2:1,10000000)).join('');
@@ -45,9 +75,9 @@ export function config(s,openDetails) {
         select('mode','触发方式',p.mode,[['counts','按条数'],['tokens','按 Token']])+levels+
         '<div class="gf-tools">'+button('add','＋ 添加层级')+(p.limits.length>2?button('minus','移除末层'):'')+'</div>'+
         '<small>更高层沿用末项。'+(p.mode==='tokens'?'使用酒馆当前分词器估算，可能与总结模型不同。':'首次合并带上开场白，不占摘要数。玩家发言不计数。')+'</small></section>'+
-        '<section class="gf-summary-api"><h3>总结 API 设置</h3>'+select('profile','总结使用',p.profile,summaryOpts)+
-        '<small>'+esc(source)+'</small><div class="gf-tools">'+
-        button('test-summary','测试连接',p.profile?'':'disabled')+'<small class="gf-summary-status" aria-live="polite"></small></div>'+
+        '<section class="gf-summary-api"><h3>总结 API 设置</h3>'+summaryPicker(p)+
+        '<small>'+esc(sourceHint(p))+'</small><div class="gf-tools">'+
+        button('test-summary','测试连接',canUseSummary(p)?'':'disabled')+'<small class="gf-summary-status" aria-live="polite"></small></div>'+
         '<small>测试只发送固定短消息。合并时会发送本批材料，可能产生费用。失败时不会切换渠道。</small>'+
         '<div class="gf-prompt-head"><h4>副 API</h4>'+button('channel','＋ 添加渠道')+'</div>'+
         p.channels.map(c=>'<div class="gf-route"><div><b>'+esc(c.name)+'</b>'+(selected===c?' · 使用中':'')+

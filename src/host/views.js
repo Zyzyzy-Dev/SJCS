@@ -2,6 +2,7 @@
 import { mergeable } from '../features/core.js';
 import { small,large,summarize,messagesFor } from '../features/model.js';
 import { usesReference,referenceRule } from './reference.js';
+import { EDITOR,editorProfiles } from './editor-api.js';
 import { channels,currentLabel } from './connections.js';
 import { currentView, runtime } from './session.js';
 
@@ -24,7 +25,7 @@ function preview(s){
 export function profilesFor(ctx) {
     try {
         return ctx.ConnectionManagerRequestService.getSupportedProfiles()
-            .filter(p=>typeof p.id==='string' && p.id.length<=512)
+            .filter(p=>typeof p.id==='string' && p.id.length<=512 && !p.id.startsWith(EDITOR))
             .map(p=>({id:p.id,name:String(p.name??p.id)}));
     } catch { return []; }
 }
@@ -33,7 +34,7 @@ export function settingsView(s) {
     const {prefs:p,tags,rule}=s;
     return {
         preset:s.preset,note:tags.note,body:tags.body,
-        currentName:currentLabel(s.ctx),
+        currentName:currentLabel(s.ctx),editors:editorProfiles(s.ctx),
         channels:channels(p).map(({id,name,model})=>({id,name,model})),
         rule:rule?.waiting?{waiting:true}:rule?.chosen?{shape:rule.shape,chosen:[...rule.chosen]}:null,
         profiles:profilesFor(s.ctx),auto:p.auto,keep:p.keep,reserve:p.reserve,users:p.users,

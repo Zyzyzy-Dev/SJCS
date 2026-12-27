@@ -1,10 +1,11 @@
-// 在当前聊天补全、酒馆连接档和副 API 之间显式分流，失败时不自动改道。
+// 在当前聊天补全、酒馆连接档、编辑器方案和副 API 之间显式分流，失败时不自动改道。
 import { messagesFor } from '../features/model.js';
 import { KEY } from '../features/core.js';
-import { CURRENT,SIDE,currentPayload,savedOverrides,findChannel } from './connections.js';
+import { CURRENT,SIDE,chatPayload,currentPayload,savedOverrides,findChannel } from './connections.js';
+import { EDITOR,editorConnection,editorTarget } from './editor-api.js';
 import { sideCompletion } from './side-api.js';
 
-export async function request(ctx,profile,system,data,max,signal,preamble='') {
+export async function request(ctx,profile,system,data,max,signal,preamble='',valid=()=>true) {
     if(!profile) throw Error('请先选择酒馆连接配置');
     if(signal?.aborted) throw Error('请求已取消或超时');
     const messages=messagesFor(system,data,preamble);
@@ -13,8 +14,10 @@ export async function request(ctx,profile,system,data,max,signal,preamble='') {
         return sideCompletion(ctx,ch,messages,max,signal);
     }
     let invoke;
-    if(profile===CURRENT) {
-        const payload=currentPayload(ctx,messages,max);
+    if(profile===CURRENT || profile.startsWith(EDITOR)) {
+        const editor=profile!==CURRENT;
+        const payload=editor?chatPayload(await editorConnection(ctx,profile,signal),messages,max):currentPayload(ctx,messages,max);
+        if(signal?.aborted || !valid() || (editor && !editorTarget(ctx,profile))) throw Error('连接或聊天已变化，未发送请求');
         if(!ctx.ChatCompletionService?.processRequest) throw Error('酒馆当前版本不支持独立聊天补全请求');
         invoke=()=>ctx.ChatCompletionService.processRequest(payload,{},true,signal);
     } else {

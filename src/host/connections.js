@@ -1,4 +1,5 @@
-// 区分酒馆当前来源、保存的连接档和拾笺副渠道。路由参数只留在宿主。
+// 区分酒馆当前来源、保存的连接档、编辑器方案和拾笺副渠道。路由参数只留在宿主。
+import { EDITOR,editorTarget } from './editor-api.js';
 import { signature } from '../features/core.js';
 
 export const CURRENT='@current';
@@ -10,7 +11,7 @@ const fields=new Map([
     ['vertexai',['vertexai_auth_mode','vertexai_region','vertexai_express_project_id']],
     ['azure_openai',['azure_base_url','azure_deployment_name','azure_api_version']],
     ['custom',['custom_url','custom_include_headers','custom_include_body','custom_exclude_body']],
-    ['workers_ai',['workers_ai_account_id']],
+    ['pollinations',['pollinations_endpoint']],['workers_ai',['workers_ai_account_id']],
     ['zai',['zai_endpoint']],['siliconflow',['siliconflow_endpoint']],['minimax',['minimax_endpoint']],
     ['nanogpt',['nanogpt_provider','nanogpt_payg_override']],
 ]);
@@ -45,6 +46,7 @@ export function referenceTarget(s) {
             proxySources.has(source)?v.reverse_proxy:'',
             ...(fields.get(source)||[]).filter(k=>!k.startsWith('custom_')||k==='custom_url').map(k=>v[k])]);
     }
+    if(id?.startsWith(EDITOR)) return editorTarget(s.ctx,id);
     if(id?.startsWith(SIDE)) {
         const ch=findChannel(s.prefs,id);
         return ch?id+':'+signature([ch.url,ch.model,ch.revision]):'';
@@ -55,8 +57,12 @@ export function referenceTarget(s) {
 export function currentPayload(ctx,messages,max) {
     const c=current(ctx);
     if(!c) throw Error('请先在酒馆选择聊天补全来源和模型');
-    const {source,model,settings:v}=c;
+    return chatPayload(c,messages,max);
+}
+
+export function chatPayload({source,model,settings:v,secretId},messages,max) {
     const data={chat_completion_source:source,model,stream:false,messages,max_tokens:max,type:'quiet',use_sysprompt:true};
+    if(secretId) data.secret_id=secretId;
     for(const k of fields.get(source)||[]) if(v[k]!==undefined) data[k]=v[k];
     if(source==='custom' && !data.custom_url) throw Error('请先在酒馆填写自定义连接地址');
     if(v.custom_prompt_post_processing) data.custom_prompt_post_processing=v.custom_prompt_post_processing;
