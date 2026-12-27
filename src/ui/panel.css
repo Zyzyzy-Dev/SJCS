@@ -107,9 +107,6 @@ header > span, .gf-tools > span { flex: 1; }
 .gf-route div { min-width:0; font-size:.92rem; }
 .gf-route button { flex:none; }
 .gf-summary-api .gf-prompt-head h4 { margin:0; }
-@media (max-width: 480px) {
-    .gf-summary-api label select { width:100%; }
-}
 
 /* 分层列表与逐楼操作。 */
 nav {

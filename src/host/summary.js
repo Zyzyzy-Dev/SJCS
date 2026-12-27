@@ -87,7 +87,7 @@ export async function merge(level=null) {
         };
         while(valid()) {
             const view=currentView(s);
-            let batch=await nextBatch(view,ctx.chat,prefs,count,level);
+            let batch=nextBatch(view,prefs,level);
             if(!valid()) break;
             if(!batch) {
                 if(done || level!==null) status(done?'完成 '+done+' 次合并':'暂无可合并的连续记录，请检查近期保留和缺失摘要');

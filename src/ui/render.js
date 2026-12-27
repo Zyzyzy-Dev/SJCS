@@ -1,4 +1,5 @@
 // 用经过校验的页面数据渲染列表和设置。动态文本须转义，图标均为内联图形。
+import { summaryPicker } from './profile-picker.js';
 import { ruleName } from './picker.js';
 
 const paths={
@@ -12,28 +13,11 @@ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 export const button=(act,label,attrs='')=>'<button type="button" data-act="'+act+'" '+attrs+'>'+label+'</button>';
 const input=(k,label,val,min,max)=>'<label>'+label+'<input type="number" data-k="'+k+'" min="'+min+'" max="'+max+'" value="'+val+'"></label>';
 export const check=(k,label,val)=>'<label>'+label+'<input type="checkbox" data-k="'+k+'" '+(val?'checked':'')+'></label>';
-const options=(items,value)=>items.map(([id,label,disabled])=>'<option value="'+esc(id)+'" '+
-    (id===value?'selected ':'')+(disabled?'disabled':'')+'>'+esc(label)+'</option>').join('');
-const select=(k,label,val,opts,groups=[])=>'<label>'+label+'<select data-k="'+k+'">'+options(opts,val)+
-    groups.map(([name,items])=>'<optgroup label="'+esc(name)+'">'+options(items,val)+'</optgroup>').join('')+'</select></label>';
+const select=(k,label,val,opts)=>'<label>'+label+'<select data-k="'+k+'">'+opts.map(([id,name])=>
+    '<option value="'+esc(id)+'" '+(id===val?'selected':'')+'>'+esc(name)+'</option>').join('')+'</select></label>';
 
 export const canUseSummary=p=>!!p.profile && (!p.profile.startsWith('@editor:')||
     p.editors.some(e=>e.id===p.profile&&!e.error));
-
-function summaryPicker(p) {
-    const items=[['','请选择总结连接'],['@current','酒馆当前连接']];
-    const groups=new Map();
-    for(const plan of p.editors) {
-        const group='预设更新编辑器'+(plan.group?' · '+plan.group:'');
-        if(!groups.has(group)) groups.set(group,[]);
-        groups.get(group).push([plan.id,plan.name+' · '+(plan.error||plan.model),!!plan.error]);
-    }
-    if(p.channels.length) groups.set('副 API',p.channels.map(c=>[c.id,'副 API · '+c.name]));
-    if(p.profiles.length) groups.set('酒馆连接档',p.profiles.map(c=>[c.id,c.name]));
-    if(!items.some(([id])=>id===p.profile) && ![...groups.values()].some(g=>g.some(([id])=>id===p.profile)))
-        items.push([p.profile,'原连接不可用，请重新选择',true]);
-    return select('profile','总结使用',p.profile,items,[...groups]);
-}
 
 function sourceHint(p) {
     if(p.profile==='@current') return p.currentName?'跟随酒馆 · '+p.currentName:'当前没有可用的聊天补全模型，请先在酒馆选择。';
@@ -54,8 +38,8 @@ export function config(s,openDetails) {
     const opts=[['','请选择连接配置'],...p.profiles.map(o=>[o.id,o.name])];
     const selected=p.channels.find(c=>c.id===p.profile);
     const levels=p.limits.map((n,i)=>input('limit.'+i,
-        'L'+(i+1)+(p.mode==='tokens'?' · 输入 Token':i?' · L'+i+' 条数':'（小总结）· 摘要数'),n,
-        p.mode==='tokens'?1:i?2:1,10000000)).join('');
+        'L'+(i+1)+(i?' · L'+i+' 条数':'（小总结）· 摘要数'),n,
+        i?2:1,10000000)).join('');
     const prompt=(k,title,base)=>'<div class="gf-prompt-head"><h4>'+title+'</h4>'+button('reset','恢复默认','data-prompt="'+k+'"')+'</div><textarea aria-label="'+title+'" data-k="'+k+'" rows="6">'+esc(p[k]||base)+'</textarea>';
     const fold=(id,title,content)=>'<details data-fold="'+id+'" '+(openDetails.has(id)?'open':'')+'><summary>'+title+'</summary>'+content+'</details>';
     return '<div class="gf-config"><section><h3>提取 · '+esc(p.preset)+'</h3>'+
@@ -72,10 +56,10 @@ export function config(s,openDetails) {
         check('users','小总结带上我的发言',p.users)+'<small>不抢话预设建议开启。发送 L0 时保留你的发言，合并时只在 L1 加入。</small>'+
         check('reference','总结时参考角色设定',p.reference)+
         '<small>'+(p.group?'群聊暂不支持此项。':!s.available||!p.profile?'请先打开单人聊天，在下方「总结 API 设置」中选择连接。':'仅对本聊天和所选连接生效。每层总结会发送角色描述、性格、场景、U 人设，以及角色世界书的常驻和关键词命中条目。可能增加费用。')+'</small>'+
-        select('mode','触发方式',p.mode,[['counts','按条数'],['tokens','按 Token']])+levels+
+        levels+
         '<div class="gf-tools">'+button('add','＋ 添加层级')+(p.limits.length>2?button('minus','移除末层'):'')+'</div>'+
-        '<small>更高层沿用末项。'+(p.mode==='tokens'?'使用酒馆当前分词器估算，可能与总结模型不同。':'首次合并带上开场白，不占摘要数。玩家发言不计数。')+'</small></section>'+
-        '<section class="gf-summary-api"><h3>总结 API 设置</h3>'+summaryPicker(p)+
+        '<small>首次合并带上开场白，不占摘要数。玩家发言不计数。更高层沿用末项。</small></section>'+
+        '<section class="gf-summary-api"><h3>总结 API 设置</h3>'+summaryPicker(p,esc)+
         '<small>'+esc(sourceHint(p))+'</small><div class="gf-tools">'+
         button('test-summary','测试连接',canUseSummary(p)?'':'disabled')+'<small class="gf-summary-status" aria-live="polite"></small></div>'+
         '<small>测试只发送固定短消息。合并时会发送本批材料，可能产生费用。失败时不会切换渠道。</small>'+

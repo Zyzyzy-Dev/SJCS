@@ -38,7 +38,7 @@ export function settingsView(s) {
         channels:channels(p).map(({id,name,model})=>({id,name,model})),
         rule:rule?.waiting?{waiting:true}:rule?.chosen?{shape:rule.shape,chosen:[...rule.chosen]}:null,
         profiles:profilesFor(s.ctx),auto:p.auto,keep:p.keep,reserve:p.reserve,users:p.users,
-        stripNote:p.stripNote,floorPanel:!!p.floorPanel,mode:p.mode,limits:[...p[p.mode]],
+        stripNote:p.stripNote,floorPanel:!!p.floorPanel,limits:[...p.counts],
         profile:p.profile,reference:usesReference(s),group:!!s.ctx.groupId,
         small:p.small||small,large:p.large||large,preamble:p.preamble,example:preview(s),recall:p.recall,
         decision:p.recall?{judge:p.judge,limit:p.limit,timeout:p.timeout,full:p.full,last:runtime.last}:null,

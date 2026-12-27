@@ -2,12 +2,14 @@
 import { connectHost } from './client.js';
 import { icon,button,check,list,config,canUseSummary } from './render.js';
 import { mountPicker } from './picker.js';
+import { bindProfilePicker } from './profile-picker.js';
 import { createChannels } from './channels.js';
 
 const q=selector=>document.querySelector(selector);
 const body=q('.gf-body'),folds=new Set();
 let screen,editing='',base='',ticket=0;
 const channels=createChannels(command);
+bindProfilePicker(body,value=>command('setting',{key:'profile',value}));
 const notify=text=>{q('[role=status]').textContent=text;};
 const send=connectHost('panel',({type,payload:p})=>{
     if(type==='screen') return display(p);
@@ -63,11 +65,12 @@ function display(next) {
     screen=next;
     notify(next.status);
     if(!reset && editing) return;
-    if(!reset && next.page==='config' && (body.contains(document.activeElement)||folds.has('fields'))) {
+    if(!reset && next.page==='config' && (body.contains(document.activeElement)||folds.has('fields')||q('.gf-profile-menu:not([hidden])'))) {
         const example=q('.gf-preview');
         if(example) example.textContent=next.data.example;
         return;
     }
+    const refocus=next.page==='config' && !changed && document.activeElement?.matches('button[data-k=profile]');
     const scroll=changed || next.page!==previous?.page || next.data.tab!==previous?.data.tab?0:body.scrollTop;
     const isList=next.page==='list';
     q('.gf-desc').textContent=next.title;
@@ -78,6 +81,7 @@ function display(next) {
     body.innerHTML=isList?list(next,editing):config(next,folds);
     body.scrollTop=scroll;
     if(!isList) {
+        if(refocus) q('button[data-k=profile]').focus({preventScroll:true});
         q('[data-k=reference]').disabled=next.data.group || !next.available || !canUseSummary(next.data);
         showPicker();
         if(next.pick) q('[data-fold=fields]').scrollIntoView({block:'start'});

@@ -1,3 +1,118 @@
+/* 总结连接选择器与副 API 弹窗，仅在拾笺面板内使用。 */
+.gf-profile { margin-bottom: 7px; overflow-anchor: none; }
+.gf-profile-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#gf-profile-label { flex: none; }
+button[data-k=profile] {
+    justify-content: space-between;
+    width: 64%;
+    min-height: 40px;
+    padding: 9px 14px;
+    text-align: left;
+    font-size: .95rem;
+}
+button[data-k=profile]::after {
+    content: "";
+    width: 8px;
+    height: 8px;
+    flex: none;
+    margin: -4px 1px 0 6px;
+    border: solid currentColor;
+    border-width: 0 1.6px 1.6px 0;
+    transform: rotate(45deg);
+}
+button[data-k=profile][aria-expanded=true] { border-color: var(--accent); }
+button[data-k=profile][aria-expanded=true]::after { transform: rotate(-135deg); margin-top: 4px; }
+#gf-profile-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gf-profile-menu {
+    margin: 8px 0 12px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+}
+.gf-profile-search {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 3px 14px;
+    color: var(--muted);
+    border-bottom: 1px solid var(--line);
+}
+.gf-profile-search:focus-within { color: var(--accent); border-color: var(--accent); }
+.gf-profile-search input {
+    flex: 1;
+    background: transparent;
+    padding: 6px 0;
+    border: 0;
+    outline: none;
+    font-size: .93rem;
+}
+.gf-profile-list {
+    max-height: min(41vh, 322px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+    overscroll-behavior: contain;
+    padding: 6px;
+}
+.gf-profile-heading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 11px 6px;
+    font-size: .82rem;
+    font-weight: 600;
+    color: var(--accent);
+}
+.gf-profile-heading::after { content: ""; flex: 1; height: 1px; background: var(--line); opacity: .65; }
+.gf-profile-list button {
+    position: relative;
+    display: flex;
+    width: 100%;
+    justify-content: space-between;
+    text-align: left;
+    gap: 12px;
+    padding: 9px 34px 9px 11px;
+    min-height: 40px;
+    border: 0;
+    background: transparent;
+    font-size: .95rem;
+}
+.gf-profile-list button + button { margin-top: 2px; }
+.gf-profile-list button[aria-selected=true] { background: var(--selected); }
+.gf-profile-list button[aria-selected=true]::after {
+    content: "";
+    position: absolute;
+    right: 14px;
+    top: calc(50% - 7px);
+    width: 7px;
+    height: 12px;
+    border: solid var(--accent);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+}
+.gf-profile-list button:focus-visible { outline-offset: -2px; }
+.gf-profile-list button > span { min-width: 0; overflow-wrap: anywhere; }
+.gf-profile-list button small {
+    max-width: 58%;
+    font: 400 .83rem/1.45 var(--font);
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+.gf-profile-list button[value=""] { color: var(--muted); }
+.gf-profile-none { text-align: center; padding: 14px; }
+@media (max-width: 520px) {
+    .gf-profile-row { flex-direction: column; align-items: stretch; gap: 6px; }
+    button[data-k=profile] { width: 100%; }
+    .gf-profile-search input { font-size: 16px; }
+    .gf-profile-list button { align-items: flex-start; flex-direction: column; justify-content: center; gap: 2px; }
+    .gf-profile-list button small { max-width: 100%; text-align: left; }
+}
+@media (max-height: 460px) {
+    .gf-profile-row { flex-direction: row; align-items: center; }
+    .gf-profile-list { max-height: max(64px, calc(100vh - 242px)); }
+}
+
 /* 副 API 弹窗沿用面板色板。短屏仅滚动字段，保留操作区和反馈。 */
 .gf-channel {
     --inset: 18px;

@@ -23,8 +23,8 @@ function changeSetting(s,k,value) {
         p.tags[s.tagId]={...s.tags,[k]:value};
     } else if(k.startsWith('limit.')) {
         const i=Number(k.slice(6));
-        if(i>=p[p.mode].length || (p.mode==='counts' && i>0 && value<2)) throw Error('请检查归档层级与数量');
-        p[p.mode][i]=value;
+        if(i>=p.counts.length || (i>0 && value<2)) throw Error('请检查归档层级与数量');
+        p.counts[i]=value;
     } else {
         // Keys and types are allowlisted in the message schema.
         const special=k==='profile' && (value===CURRENT || (value.startsWith(EDITOR)?!!editorTarget(s.ctx,value):!!findChannel(p,value)));
@@ -219,10 +219,10 @@ export function createPanel(send,close,initialKey='') {
                 if(p.key==='note') {target='';sample=null;}
                 runtime.status='设置已更新';
                 runtime.refresh();
-                if(['mode','recall','profile','note','body'].includes(p.key)) refresh(true);
+                if(['recall','profile','note','body'].includes(p.key)) refresh(true);
                 return;
             }
-            const limits=prefs[prefs.mode];
+            const limits=prefs.counts;
             if(type==='add') limits.push(limits.at(-1));
             else if(type==='minus' && limits.length>2) limits.pop();
             else if(type==='reset') prefs[p.key]='';

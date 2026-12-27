@@ -6,17 +6,21 @@ import { knownTime } from './history.js';
 // Pure chat projection. Never change the host's messages or infer identity from a floor number.
 export const KEY = 'gufa_history_v1';
 export const defaults = () => ({
-    keep: 5, reserve: 3, stripNote: false, refs:{}, preamble:'', mode: 'counts', counts: [10,5,2], tokens: [2000,5000,6000],
+    keep: 5, reserve: 3, stripNote: false, refs:{}, preamble:'', counts: [10,5,2],
     auto: true, users: false, floorPanel: false, profile: '', small: '', large: '',
     recall: false, judge: '', full: false, limit: 3, timeout: 8, tags: {}, chats: {},
 });
-// Old L1 settings counted both sides of a turn. Convert once, even in Token mode.
+// 始终优先沿用原先的条数。更早的楼层设置把玩家发言也算在 L1 内，需换算一次。
 export function migrateCounts(prefs) {
-    if(!prefs.counts) {
-        const [floors,...rest]=prefs.floors ?? [20,5,2];
-        prefs.counts=[Math.max(1,Math.ceil(floors/2)),...rest];
+    if(!Array.isArray(prefs.counts) || !prefs.counts.length) {
+        if(Array.isArray(prefs.floors) && prefs.floors.length) {
+            const [floors,...rest]=prefs.floors;
+            prefs.counts=[Math.max(1,Math.ceil(floors/2)),...rest];
+        } else prefs.counts=defaults().counts;
     }
-    if(prefs.mode==='floors') prefs.mode='counts';
+    delete prefs.mode;
+    delete prefs.tokens;
+    delete prefs.floors;
 }
 export const emptyBook = () => ({ enabled: false, leaves: {}, nodes: [] });
 
@@ -329,25 +333,21 @@ export function mergeable(roots,reserve) {
     const tail=new Set(Number.isInteger(reserve) && reserve>0 ? roots.filter(n=>!n.level && !n.held).slice(-reserve) : []);
     return roots.filter(n=>n.held ? n.holdReady : !tail.has(n));
 }
-export async function nextBatch(view,chat,cfg,count,manualLevel=null) {
+export function nextBatch(view,cfg,manualLevel=null) {
     const ready=mergeable(view.roots,cfg.reserve);
     if(manualLevel!==null) {
         const first=ready.find(n=>n.held && n.level+1===manualLevel);
         if(first) return ready.filter(n=>n.holdId===first.holdId);
     }
-    const mode=cfg.mode, limits=cfg[mode];
+    const limits=cfg.counts;
     for(const run of runs(ready.filter(n=>!n.held))) {
         const level=run[0].level;
         if(manualLevel!==null && manualLevel!==level+1) continue;
-        const min=level ? 2 : 1;
-        const threshold=limits[Math.min(level,limits.length-1)];
-        let size=0;
-        for(let i=0;i<run.length;i++) {
-            const n=run[i];
-            size += mode==='tokens' ? await count(material(n,chat,cfg)) : !level && n.end===0 ? 0 : 1;
-            if(i+1>=min && (size>=threshold || (manualLevel!==null && i===run.length-1)))
-                return run.slice(0,i+1);
-        }
+        if(level && run.length<2) continue;
+        // 开场白随首批一起合并，不占用设置的摘要数。
+        const opening=!level && run[0].end===0 ? 1 : 0;
+        const threshold=Math.max(level?2:1,limits[Math.min(level,limits.length-1)])+opening;
+        if(manualLevel!==null || run.length>=threshold) return run.slice(0,threshold);
     }
     return null;
 }
