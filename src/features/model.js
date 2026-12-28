@@ -35,47 +35,66 @@ export function setWritingPrompt(cfg,key,value) {
     else delete cfg[key+'Full'];
 }
 
-// 核对副本不计入材料篇幅。
-function proseLength(x) {
-    return [...x.prose.replace(/^(?:本楼摘要|用户发言)[:：]/gm,'')
+// 只统计有效文字。玩家发言参与 L1 基础篇幅，爱心补偿只读取当前 L0 摘要。
+function proseLength(text) {
+    return [...text.replace(/^(?:本楼摘要|用户发言)[:：]/gm,'')
         .replace(/^\s*(?:time|serial|时间)\s*[:：].*$/gmi,'').replace(/^(?:plot|echo|scene)\s*[:：]/gmi,'')
         .replace(/\s/gu,'')].length;
 }
-// 在同一个目标内按来源分配参考篇幅。爱心片段分开核对，不重复计入摘要长度。
-function outline(inputs,limit) {
-    const groups=[];
-    let first=1,size=0,stars=0;
-    for(let i=0;i<inputs.length;i++){
-        const len=proseLength(inputs[i]),count=inputs[i].checks?.length||0;
-        if(size && (size+len>820 || (stars && count))){
-            groups.push({first,end:i,size,stars});
-            first=i+1;size=stars=0;
+function measureInputs(batch,inputs) {
+    const seen=new Set();
+    return inputs.map((x,i)=>{
+        const notes=x.marked?[{floor:batch[i].end??batch[i].id,text:batch[i].text}]:x.checks||[];
+        let hearts=0,stars=0;
+        for(const note of notes){
+            if(seen.has(note.floor)) continue;
+            seen.add(note.floor);
+            hearts+=proseLength(note.text);
+            stars++;
         }
-        size+=len;stars+=count;
+        return {size:proseLength(x.prose),hearts,stars};
+    });
+}
+
+// 先分基础篇幅，再按每组的爱心摘要字数分配补偿。即使触顶，普通段也保留基础份额。
+function outline(parts,size,hearts,base,bonus) {
+    const groups=[];
+    let first=1,len=0,marked=0,stars=0;
+    for(const [i,part] of parts.entries()){
+        if(len && (len+part.size>820 || (stars && part.stars))){
+            groups.push({first,end:i,len,marked,stars});
+            first=i+1;len=marked=stars=0;
+        }
+        len+=part.size;marked+=part.hearts;stars+=part.stars;
     }
-    groups.push({first,end:inputs.length,size,stars});
-    const weight=g=>g.size+g.stars*220;
-    const total=groups.reduce((n,g)=>n+weight(g),0);
-    let used=0,assigned=0;
+    groups.push({first,end:parts.length,len,marked,stars});
+    let used=0,focused=0,assigned=0;
     const plan=groups.map(g=>{
-        used+=weight(g);
-        const chars=Math.round(limit*used/total)-assigned;
-        assigned+=chars;
+        used+=g.len;
+        focused+=g.marked;
+        const next=Math.round(base*used/size)+(hearts?Math.round(bonus*focused/hearts):0);
+        const chars=next-assigned;
+        assigned=next;
         return (g.first===g.end?g.end:g.first+'–'+g.end)+' → end '+g.end+'，约'+chars+'字'+(g.stars?'，含'+g.stars+'处♥':'');
     });
     return '按以下范围分段，依次填写 end。每段只写对应材料中的事，段落字数是整批目标内的参考分配。\n'+plan.join('\n');
 }
 
-// 只展开写作提示词里的宏，保留用户材料、核对副本和破限提示词里的原文。
-function writingRules(cfg,level,inputs,hasHeart) {
+// 只展开写作提示词里的宏。短批维持原长去重，长批补回爱心摘要原本会被压缩的部分。
+function writingRules(cfg,batch,inputs) {
+    const level=batch[0].level;
     const template=writingPrompt(cfg,level?'large':'small');
     if(!template.includes('{{target}}')) return {text:template};
-    const size=inputs.reduce((n,x)=>n+proseLength(x),0);
-    const ratio=level===0?0.54:level>=2 && !hasHeart?0.70:0.48;
-    const target=Math.max(1,size<150?size:Math.round(size*ratio));
+    const parts=measureInputs(batch,inputs);
+    const size=parts.reduce((n,x)=>n+x.size,0);
+    const hearts=parts.reduce((n,x)=>n+x.hearts,0);
+    const rate=level===0?54:level===1?60:70;
+    const base=Math.round(size*rate/100);
+    const target=size<150?Math.max(1,size):Math.min(Math.floor(size*90/100),
+        Math.round((size*rate+hearts*(100-rate))/100));
     return {
         text:template.replaceAll('{{target}}',String(target)),
-        plan:level && size>=150?outline(inputs,target):'',
+        plan:level && size>=150?outline(parts,size,hearts,base,target-base):'',
     };
 }
 export function clockPrompt(tags) {
@@ -112,7 +131,7 @@ export function summarize(batch,rows,chat,cfg) {
     const data=inputs.map((v,i)=>({序号:i+1,时间:v.time||undefined,内容:v.prose,
         '♥':v.marked?'重点':undefined,'♥本段核对':v.checks?.length?v.checks:undefined}));
     const level=batch[0].level;
-    const {text,plan}=writingRules(cfg,level,inputs,hasHeart);
+    const {text,plan}=writingRules(cfg,batch,inputs);
     const focus=hasHeart?(plan?closeup:heart):'';
     const format=plan && level>=2 && hasHeart?
         '仅输出 JSON，格式示例 {"segments":[{"end":2,"sentences":["她听说风雪可能封路，托人劝他暂缓启程。","第二天渡口停航，他只得改走陆路，约好初五在城门见。"]}]}。严格按给出的 end 递增，最后为 '+inputs.length+'。每个元素只写一句完整的话，句末带标点。句子连读应像自然前情，不能写编号、标记、解说或小标题。':output;

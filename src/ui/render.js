@@ -35,8 +35,8 @@ function sourceHint(p) {
 
 function promptEditor(key,label,value) {
     const id='gf-'+key+'-hint', attr='data-prompt="'+key+'"';
-    const hint=key==='small'?'点击插入字数宏。发送时按本批材料长度换算成目标字数。':
-        '点击插入字数宏。L2 及以上共用，从 L3 起，无爱心时会多留些篇幅。';
+    const hint=key==='small'?'点击插入字数宏。L1 基础比例为 54%，按爱心摘要长度增加篇幅。':
+        '点击插入字数宏。L2 基础比例为 60%，L3 起为 70%，按爱心摘要长度增加篇幅。';
     return '<div class="gf-prompt-head gf-'+key+'-head"><h4>'+label+' <span>【system】</span></h4>'+
         button('reset','恢复默认',attr)+'</div>'+
         '<div class="gf-macro-row">'+button('insert-target','{{target}}',attr+' aria-label="插入'+label+'目标字数宏"')+
