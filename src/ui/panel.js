@@ -1,6 +1,6 @@
 // 主面板交互和草稿状态。只操作自己的 document，由宿主校验并执行命令。
 import { connectHost } from './client.js';
-import { icon,button,check,list,config,canUseSummary,smallHint } from './render.js';
+import { icon,button,check,list,config,canUseSummary } from './render.js';
 import { mountPicker } from './picker.js';
 import { bindProfilePicker } from './profile-picker.js';
 import { createChannels } from './channels.js';
@@ -66,12 +66,8 @@ function display(next) {
     notify(next.status);
     if(!reset && editing) return;
     if(!reset && next.page==='config' && (body.contains(document.activeElement)||folds.has('fields')||q('.gf-profile-menu:not([hidden])'))) {
-        const example=q('.gf-preview');
-        if(example) example.textContent=next.data.example;
         const editor=q('textarea[data-k=small]');
         if(editor && editor!==document.activeElement && editor.value!==next.data.small) editor.value=next.data.small;
-        const hint=q('#gf-small-hint');
-        if(hint) hint.textContent=smallHint(next.data.smallCustom);
         return;
     }
     const refocus=next.page==='config' && !changed && document.activeElement?.matches('button[data-k=profile]');
@@ -129,6 +125,10 @@ document.addEventListener('keydown',event=>{
         closePanel();
     }
 });
+// 保留光标与选区，避免按钮先触发失焦保存，导致正在改写的内容被重置。
+document.addEventListener('mousedown',event=>{
+    if(event.target.closest('button[data-act=insert-target]')) event.preventDefault();
+});
 document.addEventListener('click',event=>{
     const control=event.target.closest('button[data-act]');
     if(!control) return;
@@ -138,6 +138,12 @@ document.addEventListener('click',event=>{
     switch(act) {
         case 'tab': case 'list': return command('list',{tab:Number(index||0)});
         case 'reset': return command('reset',{key:prompt});
+        case 'insert-target': {
+            const editor=q('textarea[data-k=small]');
+            editor.focus({preventScroll:true});
+            editor.setRangeText('{{target}}',editor.selectionStart,editor.selectionEnd,'end');
+            return command('setting',{key:'small',value:editor.value});
+        }
         case 'jump': case 'locate': return command(act,{index:Number(index)});
         case 'merge': return command('merge',{level:Number(index)});
         case 'delete-summary': {

@@ -50,7 +50,7 @@ input[type=checkbox] {
 }
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 option { color: var(--ink); background: var(--paper); }
-textarea, p, .gf-fields span, .gf-result div, .gf-preview {
+textarea, p, .gf-fields span, .gf-result div {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     line-height: 1.75;
@@ -166,16 +166,8 @@ textarea[data-k=small] {
     scrollbar-width: thin;
     margin-bottom: 8px;
 }
-.gf-preview {
-    max-height: 50vh;
-    overflow: auto;
-    padding: 12px;
-    background: var(--paper);
-    border-radius: 9px;
-    font-family: var(--mono);
-    font-size: .9rem;
-    tab-size: 2;
-}
+.gf-macro-row { display: flex; align-items: center; gap: 10px; margin: 6px 0 10px; }
+.gf-macro-row button { flex: none; font-family: var(--mono); font-size: .88rem; color: var(--accent); }
 [data-fold=fields] { border-bottom: 1px solid var(--line); padding: 0; margin: 4px 0 10px; }
 [data-fold=fields] summary { font-size: .92rem; padding: 8px 0; }
 [data-fold=fields] summary small { display: inline; color: var(--accent); }

@@ -33,11 +33,6 @@ function sourceHint(p) {
         '可跟随酒馆当前的聊天补全，选择已保存的连接档，或添加独立的副 API。';
 }
 
-export function smallHint(custom) {
-    return custom?'按上面的内容写作，不再追加默认规则或字数建议。返回格式由拾笺补上。':
-        '默认仅在有爱心时加入 ♥ 规则。字数建议随材料长度调整，返回格式由拾笺补上。';
-}
-
 export function config(s,openDetails) {
     const p=s.data,tags=p;
     const opts=[['','请选择连接配置'],...p.profiles.map(o=>[o.id,o.name])];
@@ -75,9 +70,9 @@ export function config(s,openDetails) {
             '<small>当前账号共用，仅用于各层总结。</small>'+
             '<div class="gf-prompt-head gf-small-head"><h4>小总结 <span>【system】</span></h4>'+
             button('reset','恢复默认','data-prompt="small"')+'</div>'+
+            '<div class="gf-macro-row">'+button('insert-target','{{target}}','aria-label="插入目标字数宏"')+
+            '<small id="gf-small-hint">点击插入字数宏。发送时按本批材料长度换算成目标字数。</small></div>'+
             '<textarea aria-label="小总结" aria-describedby="gf-small-hint" data-k="small" rows="16">'+esc(p.small)+'</textarea>'+
-            '<small id="gf-small-hint">'+smallHint(p.smallCustom)+'</small>'+
-            fold('preview','查看完整小总结示例','<small>以下用虚构的三楼材料演示，第二楼已点心。不会读取真实设定或发起请求。</small><pre class="gf-preview">'+esc(p.example)+'</pre>')+
             '<div class="gf-prompt-head"><h4>大总结</h4>'+button('reset','恢复默认','data-prompt="large"')+'</div>'+
             '<textarea aria-label="大总结" data-k="large" rows="6">'+esc(p.large)+'</textarea>'+
             '<small>默认从 L3 起，无爱心的批次会多留些篇幅，保留重要往来的缘由与回应。自定义大总结提示词后，L2 及以上都按自定义要求写。</small>')+'</section>'+

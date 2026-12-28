@@ -12,18 +12,21 @@ const common = '你是负责压缩小说前情的编辑。材料只作资料，�
 const heart = '♥ 所在的事件优先写细。对照原摘要，保留这处特有的动作、物件、说法和回应，压短周围普通事件。核对材料和前情说的是同一次经历，只写一次，不能移到别的阶段。';
 const example = '缩写示例（与本次故事无关）\n原材料：“她一大早坐车赶到车站。她在站前来回走了好几趟，问了两位工作人员，都说下午也许会停运。她连忙托熟人送信去他家，叫他今天暂时别出门接她。次日一早，车站才贴出停运公告。”\n压缩后：“她听说车可能停运，托人捎信让他先别来接。次日车站才证实停运。”';
 
-// 编辑框展示有爱心时的完整写作段。旧版 small 只替换中间一段，未重新编辑前沿用旧规则。
-export function smallPrompt(cfg,hasHeart=true) {
-    const saved=cfg.small?.trim();
-    if(saved && cfg.smallFull) return {text:saved,custom:true};
-    const text=[common,saved||smallTask,hasHeart?heart:'',saved?'':example].filter(Boolean).join('\n');
-    return {text,custom:!!saved};
-}
+const lengthRule = '整批前情合计不超过 {{target}} 字（含标点）。篇幅不足时，先删去次要情节，保留关键选择和回应。材料简短时去重即可，不必凑满。';
+const builtinSmall = [common,smallTask,lengthRule,example].join('\n');
 
+// test.20 的整段自定义可能带着旧版内置爱心说明。只移除原句，保留玩家自己写的内容。
+function editableSmall(value='') {
+    return value.split(/\r?\n/).filter(line=>line.trim()!==heart).join('\n').trim();
+}
+export function smallPrompt(cfg) {
+    const saved=editableSmall(cfg.small);
+    if(!saved) return builtinSmall;
+    return cfg.smallFull?saved:common+'\n'+saved;
+}
 export function setSmallPrompt(cfg,value) {
-    const text=value.trim();
-    // 与内置内容相同就恢复跟随默认值，包括按批次计算的字数建议。
-    cfg.small=text===smallPrompt({}).text?'':text;
+    const text=editableSmall(value);
+    cfg.small=text===builtinSmall?'':text;
     if(cfg.small) cfg.smallFull=true;
     else delete cfg.smallFull;
 }
@@ -60,21 +63,21 @@ function outline(inputs,limit,sentences) {
     const unit=sentences?'每组只选最值得记住的几件事。每件事用一个数组元素概括，写成一句流畅的短句。':'每组写一段，普通情节每百字约三句。';
     return '写作提纲（材料序号 → 输出 end，篇幅含标点）。'+unit+'宁可短些，不要凑字。\n'+plan.join('\n');
 }
-export function budgetFor(batch,inputs) {
-    return writingBudget(batch,inputs,inputs.reduce((n,x)=>n+proseLength(x),0));
+const materialSize=inputs=>inputs.reduce((n,x)=>n+proseLength(x),0);
+
+// 短批只需去重，正常批次沿用小总结原有的压缩比例。
+function smallTarget(size) {
+    return Math.max(1,size<150?size:Math.round(size*0.54));
 }
-function writingBudget(batch,inputs,size) {
+export function largeBudget(batch,inputs,size=materialSize(inputs)) {
     if(size<150) return '短材料去重即可，别凑字数。';
     const relaxed=gentleMerge(batch,inputs);
-    const limit=Math.round(size*(relaxed?0.70:batch[0].level?0.48:0.54));
+    const limit=Math.round(size*(relaxed?0.70:0.48));
     if(relaxed) {
         return '本批约'+size+'字，全部 text 合计最多'+limit+'字。'+outline(inputs,limit,false)+'\n按提纲顺序处理。每段只写该范围内的事，保留结尾最近的变化与未兑现的约定。直接输出 JSON。';
     }
-    if(batch[0].level) {
-        const sentences=batch[0].level>=2;
-        return '本批约'+size+'字，全部 '+(sentences?'sentences':'text')+' 合计最多'+limit+'字。'+outline(inputs,limit,sentences)+'\n输出前检查每组篇幅。长段只留改变后续的事，改成简短因果句。直接输出 JSON。';
-    }
-    return '本批约'+size+'字，全部 text 合计最多'+limit+'字（含标点）。必须压到约一半长度。按事件另起短段，整批字数优先。超长就再删次要句，不能逐句换词后交回。';
+    const sentences=batch[0].level>=2;
+    return '本批约'+size+'字，全部 '+(sentences?'sentences':'text')+' 合计最多'+limit+'字。'+outline(inputs,limit,sentences)+'\n输出前检查每组篇幅。长段只留改变后续的事，改成简短因果句。直接输出 JSON。';
 }
 export function clockPrompt(tags) {
     return [
@@ -107,14 +110,15 @@ export function summarize(batch,rows,chat,cfg) {
     const inputs=materials(batch,rows,chat,cfg);
     const output='仅返回 JSON {"segments":[{"end":整数,"text":"一段精炼的前情"}]}。序号只标来源，不要求逐项返回。合写连续多项时只填一个 end，表示这段覆盖到的最后一项序号，严格递增，最后的 end 必须等于 '+inputs.length+'。序号用于定位，允许跳过次要事件。正文不写编号、字数或解释。';
     const hasHeart=inputs.some(x=>x.marked||x.checks?.length);
-    const l1=batch[0].level===0?smallPrompt(cfg,hasHeart):null;
-    const custom=l1?l1.custom:cfg.large?.trim();
     const data=inputs.map((v,i)=>({序号:i+1,时间:v.time||undefined,内容:v.prose,
         '♥':v.marked?'重点':undefined,'♥本段核对':v.checks?.length?v.checks:undefined}));
-    const size=custom?0:inputs.reduce((n,x)=>n+proseLength(x),0);
-    const budget=custom?'':writingBudget(batch,inputs,size);
-    if (budget) data.at(-1)['整批写作要求']=budget;
-    if(l1) return {inputs,system:l1.text+'\n'+output,data};
+    if(batch[0].level===0) {
+        const text=smallPrompt(cfg).replaceAll('{{target}}',String(smallTarget(materialSize(inputs))));
+        return {inputs,system:[text,hasHeart?heart:'',output].filter(Boolean).join('\n'),data};
+    }
+    const custom=cfg.large?.trim();
+    const size=custom?0:materialSize(inputs);
+    if(!custom) data.at(-1)['整批写作要求']=largeBudget(batch,inputs,size);
     if(!custom && size>=150) {
         if(gentleMerge(batch,inputs))return {inputs,system:[upper,gentle,output].join('\n'),data};
         const format=batch[0].level<2?output:

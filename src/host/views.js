@@ -1,26 +1,10 @@
 // 只把当前页面需要的可显示字段投影到消息里，屏蔽连接细节、正文与内部存档。
 import { mergeable } from '../features/core.js';
-import { smallPrompt,large,summarize,messagesFor } from '../features/model.js';
-import { usesReference,referenceRule } from './reference.js';
+import { smallPrompt,large } from '../features/model.js';
+import { usesReference } from './reference.js';
 import { EDITOR,editorProfiles } from './editor-api.js';
 import { channels,currentLabel } from './connections.js';
 import { currentView, runtime } from './session.js';
-
-function preview(s){
-    const lines=[
-        '傍晚，南桥因涨水封闭。她借店里的电话给同行的朋友留话，请他明早改到北站碰面，若仍下雨就等她来接。',
-        '入夜后她收到回信，他说已记下新地点，问她是否带伞。她这才发现，背包里多了一把他留下的折伞，伞柄上系着蓝绳。',
-        '次日清晨雨停，桥仍未开放。他依约到了北站，才知道她昨夜没能买到票。两人决定先退掉原定的车票，改坐午后的班车。'
-    ];
-    const batch=lines.map((text,i)=>({id:'sample'+i,level:0,text,leaf:{heart:i===1},users:[i]}));
-    const chat=['换个地方吧。','我带了伞。','改签吧。'].map(mes=>({mes}));
-    let {system,data}=summarize(batch,batch,chat,s.prefs);
-    if(usesReference(s)){
-        system+='\n'+referenceRule;
-        data={参考设定:[['角色描述','示例角色'],['玩家人设','示例人设'],['角色世界书','示例条目']],本批材料:data};
-    }
-    return messagesFor(system,data,s.prefs.preamble).map(m=>'【'+m.role+'】\n'+(m.role==='user'?JSON.stringify(data,null,2):m.content)).join('\n\n');
-}
 
 export function profilesFor(ctx) {
     try {
@@ -31,7 +15,7 @@ export function profilesFor(ctx) {
 }
 
 export function settingsView(s) {
-    const {prefs:p,tags,rule}=s, small=smallPrompt(p);
+    const {prefs:p,tags,rule}=s;
     return {
         preset:s.preset,note:tags.note,body:tags.body,
         currentName:currentLabel(s.ctx),editors:editorProfiles(s.ctx),
@@ -40,7 +24,7 @@ export function settingsView(s) {
         profiles:profilesFor(s.ctx),auto:p.auto,keep:p.keep,reserve:p.reserve,users:p.users,
         stripNote:p.stripNote,floorPanel:!!p.floorPanel,limits:[...p.counts],
         profile:p.profile,reference:usesReference(s),group:!!s.ctx.groupId,
-        small:small.text,smallCustom:small.custom,large:p.large||large,preamble:p.preamble,example:preview(s),recall:p.recall,
+        small:smallPrompt(p),large:p.large||large,preamble:p.preamble,recall:p.recall,
         decision:p.recall?{judge:p.judge,limit:p.limit,timeout:p.timeout,full:p.full,last:runtime.last}:null,
     };
 }
