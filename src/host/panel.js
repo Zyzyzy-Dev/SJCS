@@ -1,4 +1,5 @@
 // 主窗口的会话与命令处理。所有写入都以当前聊天、预设和仍有效的记录为准。
+import { setSmallPrompt } from '../features/model.js';
 import { tagName,backup,KEY } from '../features/core.js';
 import { state, enable, currentView, runtime, savePrefs, cancel, syncVisibility } from './session.js';
 import { merge, deleteSummary } from './summary.js';
@@ -11,7 +12,8 @@ import { channelDraft,readDraft,storeChannel,listModels } from './side-api.js';
 
 function changeSetting(s,k,value) {
     const p=s.prefs;
-    if(k==='reference') {
+    if(k==='small') setSmallPrompt(p,value);
+    else if(k==='reference') {
         if(!s.id || !p.profile || s.ctx.groupId) throw Error('请先打开单人聊天并选择总结连接');
         if(value && !referenceTarget(s)) throw Error('当前连接尚未就绪，请先检查总结 API 设置');
         if(value) p.refs[s.id]=referenceTarget(s);
@@ -225,7 +227,10 @@ export function createPanel(send,close,initialKey='') {
             const limits=prefs.counts;
             if(type==='add') limits.push(limits.at(-1));
             else if(type==='minus' && limits.length>2) limits.pop();
-            else if(type==='reset') prefs[p.key]='';
+            else if(type==='reset') {
+                if(p.key==='small') setSmallPrompt(prefs,'');
+                else prefs[p.key]='';
+            }
             else return;
             savePrefs();
             refresh(true);

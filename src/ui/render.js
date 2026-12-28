@@ -33,6 +33,11 @@ function sourceHint(p) {
         '可跟随酒馆当前的聊天补全，选择已保存的连接档，或添加独立的副 API。';
 }
 
+export function smallHint(custom) {
+    return custom?'按上面的内容写作，不再追加默认规则或字数建议。返回格式由拾笺补上。':
+        '默认仅在有爱心时加入 ♥ 规则。字数建议随材料长度调整，返回格式由拾笺补上。';
+}
+
 export function config(s,openDetails) {
     const p=s.data,tags=p;
     const opts=[['','请选择连接配置'],...p.profiles.map(o=>[o.id,o.name])];
@@ -40,7 +45,6 @@ export function config(s,openDetails) {
     const levels=p.limits.map((n,i)=>input('limit.'+i,
         'L'+(i+1)+(i?' · L'+i+' 条数':'（小总结）· 摘要数'),n,
         i?2:1,10000000)).join('');
-    const prompt=(k,title,base)=>'<div class="gf-prompt-head"><h4>'+title+'</h4>'+button('reset','恢复默认','data-prompt="'+k+'"')+'</div><textarea aria-label="'+title+'" data-k="'+k+'" rows="6">'+esc(p[k]||base)+'</textarea>';
     const fold=(id,title,content)=>'<details data-fold="'+id+'" '+(openDetails.has(id)?'open':'')+'><summary>'+title+'</summary>'+content+'</details>';
     return '<div class="gf-config"><section><h3>提取 · '+esc(p.preset)+'</h3>'+
         '<label>摘要标签<input data-k="note" value="'+esc(tags.note)+'"></label>'+
@@ -69,10 +73,13 @@ export function config(s,openDetails) {
         fold('prompts','编辑总结提示词',
             '<div class="gf-prompt-head"><h4>破限提示词 · 可选</h4>'+button('reset','清空','data-prompt="preamble"')+'</div><textarea aria-label="破限提示词" data-k="preamble" rows="3" placeholder="留空不发送。填写后作为总结请求的第一条系统消息。">'+esc(p.preamble)+'</textarea>'+
             '<small>当前账号共用，仅用于各层总结。</small>'+
-            prompt('small','小总结',p.small)+
-            '<small>还会附加通用规则、输出格式和适用的爱心要求。默认另有缩写示例与字数建议，自定义后不附加这两项。</small>'+
+            '<div class="gf-prompt-head gf-small-head"><h4>小总结 <span>【system】</span></h4>'+
+            button('reset','恢复默认','data-prompt="small"')+'</div>'+
+            '<textarea aria-label="小总结" aria-describedby="gf-small-hint" data-k="small" rows="16">'+esc(p.small)+'</textarea>'+
+            '<small id="gf-small-hint">'+smallHint(p.smallCustom)+'</small>'+
             fold('preview','查看完整小总结示例','<small>以下用虚构的三楼材料演示，第二楼已点心。不会读取真实设定或发起请求。</small><pre class="gf-preview">'+esc(p.example)+'</pre>')+
-            prompt('large','大总结',p.large)+
+            '<div class="gf-prompt-head"><h4>大总结</h4>'+button('reset','恢复默认','data-prompt="large"')+'</div>'+
+            '<textarea aria-label="大总结" data-k="large" rows="6">'+esc(p.large)+'</textarea>'+
             '<small>默认从 L3 起，无爱心的批次会多留些篇幅，保留重要往来的缘由与回应。自定义大总结提示词后，L2 及以上都按自定义要求写。</small>')+'</section>'+
         '<section>'+check('recall','决策召回 · 实验',p.recall)+(p.decision?
             select('judge','决策连接',p.decision.judge,opts)+input('limit','最多召回条数',p.decision.limit,1,20)+

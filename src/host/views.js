@@ -1,6 +1,6 @@
 // 只把当前页面需要的可显示字段投影到消息里，屏蔽连接细节、正文与内部存档。
 import { mergeable } from '../features/core.js';
-import { small,large,summarize,messagesFor } from '../features/model.js';
+import { smallPrompt,large,summarize,messagesFor } from '../features/model.js';
 import { usesReference,referenceRule } from './reference.js';
 import { EDITOR,editorProfiles } from './editor-api.js';
 import { channels,currentLabel } from './connections.js';
@@ -31,7 +31,7 @@ export function profilesFor(ctx) {
 }
 
 export function settingsView(s) {
-    const {prefs:p,tags,rule}=s;
+    const {prefs:p,tags,rule}=s, small=smallPrompt(p);
     return {
         preset:s.preset,note:tags.note,body:tags.body,
         currentName:currentLabel(s.ctx),editors:editorProfiles(s.ctx),
@@ -40,7 +40,7 @@ export function settingsView(s) {
         profiles:profilesFor(s.ctx),auto:p.auto,keep:p.keep,reserve:p.reserve,users:p.users,
         stripNote:p.stripNote,floorPanel:!!p.floorPanel,limits:[...p.counts],
         profile:p.profile,reference:usesReference(s),group:!!s.ctx.groupId,
-        small:p.small||small,large:p.large||large,preamble:p.preamble,example:preview(s),recall:p.recall,
+        small:small.text,smallCustom:small.custom,large:p.large||large,preamble:p.preamble,example:preview(s),recall:p.recall,
         decision:p.recall?{judge:p.judge,limit:p.limit,timeout:p.timeout,full:p.full,last:runtime.last}:null,
     };
 }

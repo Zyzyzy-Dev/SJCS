@@ -1,6 +1,6 @@
 // 主面板交互和草稿状态。只操作自己的 document，由宿主校验并执行命令。
 import { connectHost } from './client.js';
-import { icon,button,check,list,config,canUseSummary } from './render.js';
+import { icon,button,check,list,config,canUseSummary,smallHint } from './render.js';
 import { mountPicker } from './picker.js';
 import { bindProfilePicker } from './profile-picker.js';
 import { createChannels } from './channels.js';
@@ -68,6 +68,10 @@ function display(next) {
     if(!reset && next.page==='config' && (body.contains(document.activeElement)||folds.has('fields')||q('.gf-profile-menu:not([hidden])'))) {
         const example=q('.gf-preview');
         if(example) example.textContent=next.data.example;
+        const editor=q('textarea[data-k=small]');
+        if(editor && editor!==document.activeElement && editor.value!==next.data.small) editor.value=next.data.small;
+        const hint=q('#gf-small-hint');
+        if(hint) hint.textContent=smallHint(next.data.smallCustom);
         return;
     }
     const refocus=next.page==='config' && !changed && document.activeElement?.matches('button[data-k=profile]');

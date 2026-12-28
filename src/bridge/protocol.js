@@ -62,7 +62,7 @@ const config=shape({
     preset:text, note:short,body:short,rule,profiles:list(shape({id:short,name:text})),
     auto:bool,keep:settings.keep,reserve:settings.reserve,users:bool,stripNote:bool,floorPanel:bool,
     limits:list(number),profile:short,reference:bool,group:bool,
-    small:text,large:text,preamble:text,example:text,
+    small:text,smallCustom:bool,large:text,preamble:text,example:text,
     recall:bool,decision:v=>v===null || shape({judge:short,limit:settings.limit,timeout:settings.timeout,full:bool,last:text})(v),
 });
 const screen=v=>shape({scope,on:bool,title:text,available:bool,busy:bool,status:text,reset:bool,pick:bool,
