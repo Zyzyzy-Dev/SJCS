@@ -1,6 +1,6 @@
 // 只把当前页面需要的可显示字段投影到消息里，屏蔽连接细节、正文与内部存档。
 import { mergeable } from '../features/core.js';
-import { smallPrompt,large } from '../features/model.js';
+import { writingPrompt } from '../features/model.js';
 import { usesReference } from './reference.js';
 import { EDITOR,editorProfiles } from './editor-api.js';
 import { channels,currentLabel } from './connections.js';
@@ -24,7 +24,7 @@ export function settingsView(s) {
         profiles:profilesFor(s.ctx),auto:p.auto,keep:p.keep,reserve:p.reserve,users:p.users,
         stripNote:p.stripNote,floorPanel:!!p.floorPanel,limits:[...p.counts],
         profile:p.profile,reference:usesReference(s),group:!!s.ctx.groupId,
-        small:smallPrompt(p),large:p.large||large,preamble:p.preamble,recall:p.recall,
+        small:writingPrompt(p,'small'),large:writingPrompt(p,'large'),preamble:p.preamble,recall:p.recall,
         decision:p.recall?{judge:p.judge,limit:p.limit,timeout:p.timeout,full:p.full,last:runtime.last}:null,
     };
 }

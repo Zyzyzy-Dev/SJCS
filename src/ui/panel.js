@@ -66,8 +66,10 @@ function display(next) {
     notify(next.status);
     if(!reset && editing) return;
     if(!reset && next.page==='config' && (body.contains(document.activeElement)||folds.has('fields')||q('.gf-profile-menu:not([hidden])'))) {
-        const editor=q('textarea[data-k=small]');
-        if(editor && editor!==document.activeElement && editor.value!==next.data.small) editor.value=next.data.small;
+        for(const editor of body.querySelectorAll('textarea[data-k=small],textarea[data-k=large]')) {
+            const text=next.data[editor.dataset.k];
+            if(editor!==document.activeElement && editor.value!==text) editor.value=text;
+        }
         return;
     }
     const refocus=next.page==='config' && !changed && document.activeElement?.matches('button[data-k=profile]');
@@ -139,10 +141,11 @@ document.addEventListener('click',event=>{
         case 'tab': case 'list': return command('list',{tab:Number(index||0)});
         case 'reset': return command('reset',{key:prompt});
         case 'insert-target': {
-            const editor=q('textarea[data-k=small]');
+            if(prompt!=='small' && prompt!=='large') return;
+            const editor=q('textarea[data-k='+prompt+']');
             editor.focus({preventScroll:true});
             editor.setRangeText('{{target}}',editor.selectionStart,editor.selectionEnd,'end');
-            return command('setting',{key:'small',value:editor.value});
+            return command('setting',{key:prompt,value:editor.value});
         }
         case 'jump': case 'locate': return command(act,{index:Number(index)});
         case 'merge': return command('merge',{level:Number(index)});

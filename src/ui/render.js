@@ -33,6 +33,17 @@ function sourceHint(p) {
         '可跟随酒馆当前的聊天补全，选择已保存的连接档，或添加独立的副 API。';
 }
 
+function promptEditor(key,label,value) {
+    const id='gf-'+key+'-hint', attr='data-prompt="'+key+'"';
+    const hint=key==='small'?'点击插入字数宏。发送时按本批材料长度换算成目标字数。':
+        '点击插入字数宏。L2 及以上共用，从 L3 起，无爱心时会多留些篇幅。';
+    return '<div class="gf-prompt-head gf-'+key+'-head"><h4>'+label+' <span>【system】</span></h4>'+
+        button('reset','恢复默认',attr)+'</div>'+
+        '<div class="gf-macro-row">'+button('insert-target','{{target}}',attr+' aria-label="插入'+label+'目标字数宏"')+
+        '<small id="'+id+'">'+hint+'</small></div>'+
+        '<textarea aria-label="'+label+'" aria-describedby="'+id+'" data-k="'+key+'" rows="'+(key==='small'?16:11)+'">'+esc(value)+'</textarea>';
+}
+
 export function config(s,openDetails) {
     const p=s.data,tags=p;
     const opts=[['','请选择连接配置'],...p.profiles.map(o=>[o.id,o.name])];
@@ -68,14 +79,7 @@ export function config(s,openDetails) {
         fold('prompts','编辑总结提示词',
             '<div class="gf-prompt-head"><h4>破限提示词 · 可选</h4>'+button('reset','清空','data-prompt="preamble"')+'</div><textarea aria-label="破限提示词" data-k="preamble" rows="3" placeholder="留空不发送。填写后作为总结请求的第一条系统消息。">'+esc(p.preamble)+'</textarea>'+
             '<small>当前账号共用，仅用于各层总结。</small>'+
-            '<div class="gf-prompt-head gf-small-head"><h4>小总结 <span>【system】</span></h4>'+
-            button('reset','恢复默认','data-prompt="small"')+'</div>'+
-            '<div class="gf-macro-row">'+button('insert-target','{{target}}','aria-label="插入目标字数宏"')+
-            '<small id="gf-small-hint">点击插入字数宏。发送时按本批材料长度换算成目标字数。</small></div>'+
-            '<textarea aria-label="小总结" aria-describedby="gf-small-hint" data-k="small" rows="16">'+esc(p.small)+'</textarea>'+
-            '<div class="gf-prompt-head"><h4>大总结</h4>'+button('reset','恢复默认','data-prompt="large"')+'</div>'+
-            '<textarea aria-label="大总结" data-k="large" rows="6">'+esc(p.large)+'</textarea>'+
-            '<small>默认从 L3 起，无爱心的批次会多留些篇幅，保留重要往来的缘由与回应。自定义大总结提示词后，L2 及以上都按自定义要求写。</small>')+'</section>'+
+            promptEditor('small','小总结',p.small)+promptEditor('large','大总结',p.large))+'</section>'+
         '<section>'+check('recall','决策召回 · 实验',p.recall)+(p.decision?
             select('judge','决策连接',p.decision.judge,opts)+input('limit','最多召回条数',p.decision.limit,1,20)+
             input('timeout','超时秒数',p.decision.timeout,1,120)+check('full','允许召回完整正文',p.decision.full)+
