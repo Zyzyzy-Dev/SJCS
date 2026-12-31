@@ -96,7 +96,8 @@ export async function merge(level=null) {
             }
             let spec=summarize(batch,view.rows,ctx.chat,prefs);
             // Leave room for the model's output. The profile may use a different context window.
-            const estimate=async()=>count((preamble?preamble+'\n':'')+spec.system+'\n'+JSON.stringify(spec.data));
+            const withRules=text=>count((preamble?preamble+'\n':'')+text+(spec.tail?'\n'+spec.tail:''));
+            const estimate=()=>withRules(spec.system+'\n'+JSON.stringify(spec.data));
             const budget=Number(ctx.mainApi==='openai'?ctx.chatCompletionSettings?.openai_max_context:ctx.maxContext)||8192;
             let input=await estimate();
             while(outputLimit(budget,input)<Math.min(60000,Math.max(512,Math.ceil(input*0.75)))) {
@@ -112,7 +113,7 @@ export async function merge(level=null) {
                     .catch(()=>({parts:[],warnings:['设定读取失败，已只用剧情']}));
                 if(!valid())break;
                 const space=budget-128-Math.min(60000,Math.max(512,Math.ceil(input*0.75)));
-                const fitted=await fitReference(spec,refs,t=>count((preamble?preamble+'\n':'')+t),space);
+                const fitted=await fitReference(spec,refs,withRules,space);
                 for(const w of fitted.warnings)warnings.add(w);
                 spec=fitted.spec;
                 input=await estimate();
@@ -121,7 +122,7 @@ export async function merge(level=null) {
             const maxOut=outputLimit(budget,input);
             status('正在合并 #'+batch[0].start+'–'+batch.at(-1).end+' → L'+(batch[0].level+1));
             tasks.job=new AbortController();
-            const raw=await bounded(tasks.job,timeout*1000,signal=>request(ctx,profile,spec.system,spec.data,maxOut,signal,preamble,valid));
+            const raw=await bounded(tasks.job,timeout*1000,signal=>request(ctx,profile,spec.system,spec.data,maxOut,signal,preamble,valid,spec.tail));
             if(!valid()) break;
             const node=makeNode(batch,spec.inputs,raw);
             if(book.nodes.some(n=>n.id===node.id)) throw Error('这批来源已合并，请刷新后核对');

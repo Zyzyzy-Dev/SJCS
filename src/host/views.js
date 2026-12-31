@@ -24,6 +24,7 @@ export function settingsView(s) {
         profiles:profilesFor(s.ctx),auto:p.auto,keep:p.keep,reserve:p.reserve,users:p.users,
         stripNote:p.stripNote,floorPanel:!!p.floorPanel,limits:[...p.counts],
         profile:p.profile,reference:usesReference(s),group:!!s.ctx.groupId,
+        largeStyle:p.largeStyle==='detailed'?'detailed':'compact',
         small:writingPrompt(p,'small'),large:writingPrompt(p,'large'),preamble:p.preamble,recall:p.recall,
         decision:p.recall?{judge:p.judge,limit:p.limit,timeout:p.timeout,full:p.full,last:runtime.last}:null,
     };

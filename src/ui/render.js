@@ -79,7 +79,10 @@ export function config(s,openDetails) {
         fold('prompts','编辑总结提示词',
             '<div class="gf-prompt-head"><h4>破限提示词 · 可选</h4>'+button('reset','清空','data-prompt="preamble"')+'</div><textarea aria-label="破限提示词" data-k="preamble" rows="3" placeholder="留空不发送。填写后作为总结请求的第一条系统消息。">'+esc(p.preamble)+'</textarea>'+
             '<small>当前账号共用，仅用于各层总结。</small>'+
-            promptEditor('small','小总结',p.small)+promptEditor('large','大总结',p.large))+'</section>'+
+            promptEditor('small','小总结',p.small)+
+            select('largeStyle','大总结风格',p.largeStyle,[['compact','精简'],['detailed','详细']])+
+            '<small>两种风格共用下方可编辑的正文要求。切换时只调整材料后追加的提示，提醒 AI 写清谁说了什么、做了什么，不会覆盖自定义内容。</small>'+
+            promptEditor('large','大总结',p.large))+'</section>'+
         '<section>'+check('recall','决策召回 · 实验',p.recall)+(p.decision?
             select('judge','决策连接',p.decision.judge,opts)+input('limit','最多召回条数',p.decision.limit,1,20)+
             input('timeout','超时秒数',p.decision.timeout,1,120)+check('full','允许召回完整正文',p.decision.full)+

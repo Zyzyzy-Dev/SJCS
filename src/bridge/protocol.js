@@ -18,7 +18,7 @@ const number=int(1,10000000);
 const promptKey=oneOf('small','large','preamble');
 const settings={
     enabled:bool, stripNote:bool,floorPanel:bool, auto:bool,keep:int(1,9999),reserve:int(0,9999),users:bool,
-    profile:short,reference:bool,small:text,large:text,preamble:text,
+    profile:short,reference:bool,small:text,large:text,largeStyle:oneOf('compact','detailed'),preamble:text,
     recall:bool,judge:short,limit:int(1,20),timeout:int(1,120),full:bool,note:short,body:short,
 };
 function setting(v) {
@@ -62,7 +62,7 @@ const config=shape({
     preset:text, note:short,body:short,rule,profiles:list(shape({id:short,name:text})),
     auto:bool,keep:settings.keep,reserve:settings.reserve,users:bool,stripNote:bool,floorPanel:bool,
     limits:list(number),profile:short,reference:bool,group:bool,
-    small:text,large:text,preamble:text,
+    small:text,large:text,largeStyle:settings.largeStyle,preamble:text,
     recall:bool,decision:v=>v===null || shape({judge:short,limit:settings.limit,timeout:settings.timeout,full:bool,last:text})(v),
 });
 const screen=v=>shape({scope,on:bool,title:text,available:bool,busy:bool,status:text,reset:bool,pick:bool,

@@ -5,10 +5,10 @@ import { CURRENT,SIDE,chatPayload,currentPayload,savedOverrides,findChannel } fr
 import { EDITOR,editorConnection,editorTarget } from './editor-api.js';
 import { sideCompletion } from './side-api.js';
 
-export async function request(ctx,profile,system,data,max,signal,preamble='',valid=()=>true) {
+export async function request(ctx,profile,system,data,max,signal,preamble='',valid=()=>true,tail='') {
     if(!profile) throw Error('请先选择酒馆连接配置');
     if(signal?.aborted) throw Error('请求已取消或超时');
-    const messages=messagesFor(system,data,preamble);
+    const messages=messagesFor(system,data,preamble,tail);
     if(profile.startsWith(SIDE)) {
         const ch=findChannel(ctx.extensionSettings[KEY],profile);
         return sideCompletion(ctx,ch,messages,max,signal);
