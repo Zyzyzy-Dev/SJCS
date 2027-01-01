@@ -4,7 +4,7 @@
 html, body, #gufa, .gf-frame { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 html {
     color: var(--ink);
-    font: 15px/1.55 var(--font);
+    font: 14px/1.55 var(--font);
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
 }
@@ -111,6 +111,15 @@ header > span, footer > span, .gf-tools > span { flex: 1; }
 .gf-desc { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gf-art { height: 100%; flex: 1; min-width: 0; color: var(--accent); }
 .gf-art svg { display: block; width: 100%; height: 100%; }
+.gf-filters { position: absolute; pointer-events: none; }
+.gf-hand { display: none; }
+.gf-dog {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    filter: url(#gf-dog-alpha);
+}
 .gf-page, [data-act=close], .gf-switch { flex: none; }
 .gf-page button, [data-act=close] {
     border-color: transparent;
@@ -268,9 +277,9 @@ summary strong { flex: none; font-weight: 600; margin-right: auto; }
 .gf-skins { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 9px; padding: 5px 5px 0; }
 .gf-skins button { position: relative; flex-direction: column; font-weight: 600; font-size: .86rem; padding: 4px 4px 8px; }
 .gf-skins button span { width: 100%; border-radius: min(8px,var(--control)); }
-.gf-skins button svg:not(.gf-icon) { width: 100%; height: 52px; display: block; }
+.gf-skins button :is(svg:not(.gf-icon),.gf-dog) { width: 100%; height: 52px; display: block; }
 .gf-skins [data-skin=paper] span { background: #f6f0e4; }
-.gf-skins [data-skin=mochi] span { background: #ffe4ec; }
+.gf-skins [data-skin=mochi] span { background: #fff9f1; }
 .gf-skins [data-skin=pixel] span { background: #bef0ff; }
 .gf-skins [data-skin=glass] span { background: #27345c; }
 .gf-skins [data-skin=auto] span { background: var(--selected); }
@@ -332,9 +341,6 @@ textarea[data-k=small], textarea[data-k=large] {
 /* 每套外观的纸张、边线与控件。 */
 :root[data-skin=glass] .gf-frame { border-color: #bfdcff70; }
 :root[data-skin=glass] :is(article,.gf-config > details) { background-image: linear-gradient(115deg,#53678739,transparent 60%); }
-:root[data-skin=mochi] .gf-strip { border-block-style: dashed; }
-:root[data-skin=mochi] article header strong { color: var(--accent); }
-:root[data-skin=mochi] .gf-brand strong { letter-spacing: .06em; text-shadow: 2px 2px #fff; }
 :root[data-skin=pixel] .gf-frame { border: 2px solid var(--line); border-radius: 4px; }
 :root[data-skin=pixel] :is(article,.gf-config > details,.gf-page button) { border-width: 2px; border-color: var(--line); }
 :root[data-skin=pixel] :is(.gf-level,input[type=checkbox],input[type=checkbox]::before) { border-radius: 1px; }
@@ -346,9 +352,9 @@ textarea[data-k=small], textarea[data-k=large] {
     .gf-brand { width: 31%; }
     .gf-brand strong, :root[data-skin=paper] .gf-brand strong { font-size: 1.58rem; letter-spacing: .05em; }
     .gf-seal { width: 15px; height: 15px; }
-    .gf-desc { font-size: .78rem; }
+    .gf-desc { font-size: max(11.5px,.78rem); }
     .gf-strip { padding-block: 6px; gap: 12px; }
-    .gf-strip small { font-size: .79rem; line-height: 1.4; }
+    .gf-strip small { font-size: max(11.5px,.79rem); line-height: 1.4; }
     .gf-switch label { font-size: .87rem; gap: 6px; }
     .gf-body { padding-block: 11px 20px; }
     .gf-index { gap: 6px; margin-bottom: 7px; }
@@ -361,7 +367,7 @@ textarea[data-k=small], textarea[data-k=large] {
     article footer button:has(.gf-icon) > span { display: none; }
     article footer button[title] { min-width: 36px; }
     article footer .gf-icon { width: 17px; height: 17px; }
-    article footer small { font-size: .78rem; }
+    article footer small { font-size: max(11.5px,.78rem); }
     article [data-act=branch] { gap: 4px; padding-inline: 7px; }
     .gf-children { margin-left: 3px; padding-left: 8px; }
     .gf-children article::before { left: -10px; width: 9px; }
@@ -374,7 +380,7 @@ textarea[data-k=small], textarea[data-k=large] {
     .gf-config > details > summary .gf-icon { width: 31px; height: 31px; padding: 6px; }
     .gf-options { margin-inline: 12px; }
     .gf-skins { grid-template-columns: repeat(3,minmax(0,1fr)); }
-    .gf-skins button svg:not(.gf-icon) { height: 41px; }
+    .gf-skins button :is(svg:not(.gf-icon),.gf-dog) { height: 41px; }
     .gf-fields label { grid-template-columns: 20px minmax(0, 1fr); }
     .gf-fields span { grid-column: 2; }
 }
@@ -619,4 +625,197 @@ textarea[data-k=small], textarea[data-k=large] {
     :root[data-skin=paper] .gf-mast { height: 48px; }
     :root[data-skin=paper] .gf-brand strong { font-size: 1.75rem; }
     :root[data-skin=paper] .gf-strip { padding-block: 1px; }
+}
+
+/* 桃桃粘豆 · 奶油色手账。外框与笺页只拉伸描线的中段。 */
+:root[data-skin=mochi] .gf-frame {
+    border: 2px solid var(--cocoa);
+    border-image: url(./mochi-edge.svg) 24 / 24px;
+}
+:root[data-skin=mochi] .gf-mast {
+    padding-inline: 26px 14px;
+    height: clamp(85px,15vh,117px);
+    gap: 8px;
+}
+:root[data-skin=mochi] .gf-brand { width: 26%; color: #63392c; }
+:root[data-skin=mochi] .gf-brand strong {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+:root[data-skin=mochi] .gf-seal { display: none; }
+:root[data-skin=mochi] .gf-hand { display: block; width: min(100%, 137px); }
+:root[data-skin=mochi] .gf-desc { font-size: .97rem; margin: 6px 0 0 2px; color: var(--ink); }
+:root[data-skin=mochi] .gf-art { padding-top: 2px; }
+@media (min-width: 541px) {
+    :root[data-skin=mochi] .gf-art img { object-position: 40% center; }
+}
+:root[data-skin=mochi] .gf-page button,
+:root[data-skin=mochi] [data-act=merge] {
+    font-weight: 600;
+    border: 1.5px solid currentColor;
+    border-radius: 19px 16px 18px 17px / 18px 19px 16px 18px;
+    box-shadow: inset 0 0 0 .5px currentColor;
+    padding: 6px 15px;
+    background: var(--surface);
+}
+:root[data-skin=mochi] .gf-page button { color: #673a2e; background: var(--wash); font-size: 1rem; }
+:root[data-skin=mochi] [data-act=close] { color: var(--ink); }
+:root[data-skin=mochi] .gf-icon { stroke-width: 2.05; }
+:root[data-skin=mochi] .gf-page [data-act=config] path {
+    d: path("M10 2h4l.6 2.5 2 .9 2.2-1.2 2.3 2.7-1.3 2.2.6 1.8 2 1-.6 3.7-2.3.1-1.3 1.9.6 2.4-3.3 1.7-1.7-1.9h-3l-1.7 2-3.3-1.9.6-2.3-1.4-2-2.4-.1-.5-3.7 2.2-1 .6-1.9-1.3-2.2 2.5-2.5 2.1 1.2 1.8-.8Z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z");
+}
+:root[data-skin=mochi] .gf-strip {
+    flex: none;
+    background: transparent;
+    padding-block: 7px;
+    border-color: #cf8e7e;
+    border-radius: 47% 36% 44% 56% / 1.6px 1px 1.3px 1.4px;
+}
+:root[data-skin=mochi] .gf-switch label { font-size: 1rem; }
+:root[data-skin=mochi] label:not(.gf-fields label) > input:checked { background: var(--rose); }
+:root[data-skin=mochi] .gf-strip small { color: var(--ink); font-size: .94rem; }
+:root[data-skin=mochi] .gf-body { padding-top: 12px; scrollbar-color: var(--line) transparent; }
+:root[data-skin=mochi] .gf-index { gap: 8px; margin: 0 3px 8px; }
+:root[data-skin=mochi] .gf-index h3 {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin: 0;
+    color: #593428;
+    letter-spacing: .08em;
+    font-size: 1.32rem;
+}
+:root[data-skin=mochi] .gf-index h3::before {
+    content: "";
+    width: 1.58em;
+    height: 1.72em;
+    background: url(./mochi-peach.svg) center / contain no-repeat;
+}
+:root[data-skin=mochi] .gf-index :is(small,[data-act=export]) {
+    position: relative;
+    font-size: 1rem;
+    color: var(--ink);
+    font-weight: 550;
+    padding-inline: 2px;
+}
+:root[data-skin=mochi] .gf-index :is(small,[data-act=export])::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 5px;
+    height: 5px;
+    border-bottom: 3px solid #ffd198;
+    border-radius: 32% 61% 18% 36% / 45% 50% 32% 88%;
+    transform: rotate(-1.4deg);
+}
+:root[data-skin=mochi] .gf-index > small:first-of-type::after {
+    bottom: -4px;
+    height: 6px;
+    background: #ffd198;
+    border: 0;
+    clip-path: polygon(0 28%,23% 45%,48% 24%,69% 44%,82% 36%,100% 0,99% 57%,83% 88%,66% 93%,46% 73%,23% 95%,3% 78%);
+    transform: rotate(-4deg);
+}
+:root[data-skin=mochi] .gf-merges { margin: 0 3px 10px; }
+
+/* 阅读与操作区。保留高亮、待补和正在展开的描边状态。 */
+:root[data-skin=mochi] article {
+    border: 1px solid var(--cocoa);
+    border-image: url(./mochi-edge.svg) 24 / 22px;
+    margin: 14px 0;
+    padding: 12px 18px 6px;
+}
+:root[data-skin=mochi] .gf-merges + article { margin-top: 10px; }
+:root[data-skin=mochi] article:is(.gf-gap,.gf-highlight,:has([data-act=branch][aria-expanded=true])) {
+    border-image: none;
+    border-color: var(--rose);
+}
+:root[data-skin=mochi] article.gf-highlight { border-color: var(--heart); }
+:root[data-skin=mochi] article header { gap: 9px; min-height: 29px; }
+:root[data-skin=mochi] article header strong { color: var(--accent); font-size: 1.08rem; }
+:root[data-skin=mochi] article header small { color: var(--ink); font-size: .94rem; }
+:root[data-skin=mochi] article .gf-level {
+    padding: 2px 11px;
+    color: #6f313a;
+    border-radius: 14px 12px 13px 11px / 12px 12px 10px 13px;
+    font: 650 .95rem/1.48 "Segoe UI", system-ui, sans-serif;
+    box-shadow: none;
+    background: var(--selected);
+}
+:root[data-skin=mochi] article[data-level="0"] .gf-level { background: #ffdad0; color: #63392e; }
+:root[data-skin=mochi] article[data-level="1"] .gf-level { background: var(--secondary-wash); color: var(--secondary); }
+:root[data-skin=mochi] [data-act=heart] { font-size: 17px; margin: -5px 0; color: var(--ink); }
+:root[data-skin=mochi] .gf-time { margin-block: 6px; color: var(--muted); font-size: .92rem; }
+:root[data-skin=mochi] .gf-time .gf-icon { color: var(--cocoa); }
+:root[data-skin=mochi] .gf-text { line-height: 1.8; letter-spacing: .03em; }
+:root[data-skin=mochi] [data-act=read] { font-weight: 600; min-height: 33px; margin: -7px 0 5px; }
+:root[data-skin=mochi] article footer { border-color: #e49984; padding-top: 4px; }
+:root[data-skin=mochi] article footer small { color: var(--muted); font-size: .87rem; }
+:root[data-skin=mochi] article footer button { color: var(--ink); font-size: .92rem; }
+:root[data-skin=mochi] article footer :is([data-act=edit],[data-act=branch]) { font-weight: 600; color: var(--accent); }
+:root[data-skin=mochi] article footer [data-act=choose]::before {
+    content: "";
+    width: .91em;
+    height: .91em;
+    border: 1.5px dashed currentColor;
+    border-radius: 2px 3px 2px 3px;
+}
+:root[data-skin=mochi] article [data-act=branch] { background: var(--wash); }
+:root[data-skin=mochi] article [data-act=branch][aria-expanded=true] { background: transparent; }
+:root[data-skin=mochi] article footer [data-act=finish] { color: var(--surface); }
+:root[data-skin=mochi] .gf-frame button:enabled:hover { color: var(--accent); background-color: var(--hover); }
+:root[data-skin=mochi] article [data-act=delete-summary]:enabled:hover { color: var(--heart); }
+
+/* 折页标题用浅杏色底，展开后沿用正文的暖白纸色。 */
+:root[data-skin=mochi] .gf-config > details {
+    border: 1px solid var(--cocoa);
+    border-image: url(./mochi-edge.svg) 24 / 18px;
+    background: #fff5e9;
+}
+:root[data-skin=mochi] .gf-config > details[open] { background: var(--surface); }
+:root[data-skin=mochi] .gf-config > details > summary { min-height: 59px; gap: 10px; }
+:root[data-skin=mochi] .gf-config > details > summary .gf-icon {
+    border-radius: 12px 15px 11px 14px;
+    width: 32px;
+    height: 31px;
+    padding: 6px;
+    color: var(--ink);
+}
+:root[data-skin=mochi] .gf-config > details[open] > summary .gf-icon { color: var(--surface); }
+:root[data-skin=mochi] .gf-options { border-top-style: dashed; }
+:root[data-skin=mochi] .gf-skins [aria-pressed=true] { background: var(--surface); }
+@media (max-width: 540px) {
+    :root[data-skin=mochi] .gf-mast { height: 83px; gap: 4px; padding-inline: 15px 6px; }
+    :root[data-skin=mochi] .gf-brand { width: 31%; }
+    :root[data-skin=mochi] .gf-hand { width: min(100%,100px); }
+    :root[data-skin=mochi] .gf-desc { font-size: .87rem; margin-top: 4px; }
+    :root[data-skin=mochi] .gf-page button { padding-inline: 9px; font-size: .94rem; }
+    :root[data-skin=mochi] .gf-strip { padding-block: 4px; }
+    :root[data-skin=mochi] .gf-strip small { font-size: .85rem; }
+    :root[data-skin=mochi] .gf-body { padding-top: 8px; }
+    :root[data-skin=mochi] .gf-index { margin: 0 1px 6px; gap: 5px; }
+    :root[data-skin=mochi] .gf-index h3 { font-size: 1.12rem; gap: 5px; }
+    :root[data-skin=mochi] .gf-index :is(small,[data-act=export]) { font-size: .91rem; }
+    :root[data-skin=mochi] :is([data-act=merge],[data-act=read]) { min-height: 38px; }
+    :root[data-skin=mochi] article { padding: 10px 12px 5px; margin-block: 11px; border-image-width: 17px; }
+    :root[data-skin=mochi] article header { gap: 6px; }
+    :root[data-skin=mochi] .gf-time { font-size: .87rem; }
+    :root[data-skin=mochi] article footer small { font-size: .83rem; }
+    :root[data-skin=mochi] .gf-config > details > summary { min-height: 56px; gap: 7px; }
+}
+@media (max-width: 360px) {
+    :root[data-skin=mochi] .gf-mast { height: 74px; padding-inline: 10px 4px; gap: 3px; }
+    :root[data-skin=mochi] .gf-page button { padding-inline: 7px; }
+    :root[data-skin=mochi] article { padding-inline: 10px; }
+    :root[data-skin=mochi] article .gf-level { padding-inline: 8px; }
+    :root[data-skin=mochi] article footer [data-act=choose]::before { display: none; }
+    :root[data-skin=mochi] .gf-index { gap: 3px; }
+    :root[data-skin=mochi] .gf-index h3 { letter-spacing: .025em; }
+}
+@media (max-height: 460px) {
+    :root[data-skin=mochi] .gf-mast { height: 48px; }
+    :root[data-skin=mochi] .gf-hand { max-height: 39px; }
+    :root[data-skin=mochi] .gf-strip { padding-block: 2px; }
 }

@@ -1,0 +1,7 @@
+<!-- 前情页边的小桃子。 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="34" height="36" viewBox="0 0 34 36" fill="none" stroke="#684235" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path fill="#b7c989" d="M16.6 11.4C7.7 12.8 3.5 5.3 6.7 5.2Q13 4.2 16.6 11.4C16 6.9 19.7 1 25.5 1.9Q26 9 16.6 11.4Z"/>
+  <path fill="#ffd2bf" d="M16 11.6C6.4 11.3-.5 21.7 2.6 29.1Q5 35 13.3 33.6C21 31.9 30.5 33.7 32 23.6Q33 11.2 16 11.6Z"/>
+  <path d="M16 12q5 1.1 6 6.5" stroke="#ed9f8a" stroke-width="1.8"/>
+  <path d="M7 23q.7-3.6 4.2-5" stroke="#fff9ed" stroke-width="2.7"/>
+</svg>

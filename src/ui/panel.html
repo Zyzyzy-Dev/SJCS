@@ -4,7 +4,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
     <title>拾笺</title>
     <link rel="stylesheet" href="./theme.css">
     <link rel="stylesheet" href="./panel.css">
@@ -13,11 +13,40 @@
 </head>
 <body>
 <main id="gufa">
+    <!-- 原图棋盘是接近白色的中性灰。只调整透明度，让琴身、琴颈等偏暖的颜色保持实色。 -->
+    <svg width="0" height="0" aria-hidden="true" class="gf-filters">
+        <defs>
+            <filter id="gf-dog-alpha" color-interpolation-filters="sRGB" x="0%" y="0%" width="100%" height="100%">
+                <feColorMatrix type="matrix" values="1 0 0 0 0
+                                                     0 1 0 0 0
+                                                     0 0 1 0 0
+                                                     5 -5 -4 3.56 0"/>
+            </filter>
+        </defs>
+    </svg>
     <div class="gf-frame">
         <header class="gf-mast">
             <div class="gf-brand"><strong>拾笺</strong><svg class="gf-seal" viewBox="0 0 28 28" aria-hidden="true">
                 <rect x="1" y="1" width="26" height="26" rx="6" fill="currentColor"/>
                 <path fill="none" stroke="#fff9ec" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" d="M6 8q5-1 8 2 3-3 8-2v12q-5-1-8 1-3-2-8-1zM14 10v11M9 12l2 .5m6 0 2-.5"/>
+            </svg><svg class="gf-hand" aria-hidden="true" viewBox="0 0 199 70" fill="none"
+                stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+                <!-- 拾、笺，保留 strong 里的原始标题供读屏使用。 -->
+                <g stroke-width="6.7">
+                    <path d="M4 26Q12 25 21 22M14 10q.4 21 2 46 0 5-8 2M4 43q7-2 17-8
+                        M24 28Q34 18 39 6q8 11 22 18M32 30l17-2
+                        M30 41q.8 6 1.3 18M31 41q12-3 23-3l-1.5 18-21 1.5"/>
+                    <path d="M78 9q-2 6-8 11M77 16l14-2M83 17l2 6M104 6q-2 7-8 13M102 14l16-2M109 15l2 5
+                        M78 33q13-1 27-5M73 44q20-3 44-6M91 24q4 21 18 33 10 8 11-5
+                        M112 26l4 3M109 44Q98 55 79 60"/>
+                </g>
+                <g transform="rotate(-12 161 39)" stroke-width="3.5">
+                    <path fill="#ffebd3" d="M138 22q0-5 5-5l35 1q5 0 5 6l-1 35q-.6 5-5 5l-35-1q-5 0-5-6Z"/>
+                    <path fill="#fffaf2" d="M137 20q0-5 4-5l34 1q5 0 5 5l-1 34q0 5-4 5l-35-.5q-4 0-4-6Z"/>
+                    <path fill="#ffccbe" d="M143 17v-4q2-4 5 0v4q0 6-5 0m13 .4v-5q2-4 5 0v5q0 6-5 0m12 0v-5q3-4 5 0v5q0 6-5 0"/>
+                    <path d="M145 31l25-.8M145 40l24 .4M145 49l17-.3" stroke-width="2.7"/>
+                </g>
+                <path d="M181 11l2-6m5 11 5-5m-1 13 5-1" stroke-width="3.5"/>
             </svg><small class="gf-desc"></small></div>
             <div class="gf-art" aria-hidden="true"></div>
             <div class="gf-page"></div>

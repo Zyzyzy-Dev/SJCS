@@ -1,56 +1,5 @@
-// 题头贴纸只使用本地图形，不引用文档中的 ID，缩略图与大图可同时出现。
-const sparkle=(x,y,size)=>`<path transform="translate(${x} ${y}) scale(${size})"
-    d="M0-10Q1-1 8 0Q1 1 0 10Q-1 1-8 0Q-1-1 0-10Z" fill="#ffdb74" stroke="#d89648" stroke-width="1.5"/>`;
-const flower=(x,y,size,color)=>`<g transform="translate(${x} ${y}) scale(${size})">
-    <path d="M-3-4C-4-11 5-11 4-4C11-6 12 3 5 3C9 9 0 12 0 5C-4 12-11 6-5 2C-12 1-10-7-3-4Z"
-        fill="${color}" stroke="#b57961" stroke-width="1.5"/>
-    <circle r="2.7" fill="#ffd16c"/></g>`;
-const bunny='M108 40C93 15 108 1 120 15Q125 21 127 30Q137 28 146 30C149 4 167 1 170 15Q172 24 162 38Q177 49 175 68Q174 89 140 89Q99 91 97 69Q95 51 108 40Z';
-const bean='M169 71C173 43 208 40 216 64Q225 88 194 88Q165 89 169 71Z';
-export const mochi=`<svg viewBox="0 0 300 100" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M9 62Q40 74 59 50T102 44M206 43Q222 54 248 41T290 47"
-        stroke="#eaa4a7" stroke-width="1.8" stroke-dasharray="2 5" fill="none"/>
-    ${flower(39,40,.77,'#fffdf9')}${sparkle(76,26,1.08)}${sparkle(23,72,.52)}
-    ${sparkle(235,62,1.15)}${sparkle(271,34,.62)}${flower(261,70,.67,'#ffb6c4')}
-    <g fill="#f48c9d">
-        <path d="M66 73C48 67 59 57 64 64C68 54 78 61 66 73Z"/>
-        <path d="M199 33C176 27 188 13 195 22C198 10 213 17 199 33Z"/>
-        <circle cx="51" cy="22" r="2.2"/><circle cx="243" cy="26" r="2.4"/>
-    </g>
-    <ellipse cx="155" cy="88" rx="74" ry="6" fill="#e19c9d" opacity=".28"/>
-    <g fill="#fff" stroke="#fff" stroke-width="8">
-        <path d="${bunny}"/><path d="${bean}"/>
-    </g>
-    <g stroke="#754c45" stroke-width="2.6" fill="#fffef9">
-        <path d="${bunny}"/>
-        <path d="M103 59Q99 84 137 82Q168 82 172 58Q178 86 139 87Q95 89 100 60Z" fill="#ffe4d9" stroke="none"/>
-        <path d="M112 36C101 18 112 10 119 32ZM153 32C158 10 170 14 158 35Z" fill="#ffbbc6" stroke="none"/>
-        ${flower(160,35,.89,'#ffe494')}
-        <g fill="#ffb1bc" stroke="none">
-            <ellipse cx="113" cy="59" rx="7.6" ry="4.5"/><ellipse cx="157" cy="59" rx="7.6" ry="4.5"/>
-        </g>
-        <path d="M111 58l-1 2m5-2-1 2m41-2-1 2m5-2-1 2" stroke="#eb7f8a" stroke-width="1.5"/>
-        <g fill="#593631" stroke="none">
-            <ellipse cx="121" cy="52" rx="3.6" ry="4.3"/><ellipse cx="149" cy="52" rx="3.6" ry="4.3"/>
-            <circle cx="120" cy="50.6" r="1.3" fill="#fff"/><circle cx="148" cy="50.6" r="1.3" fill="#fff"/>
-        </g>
-        <path d="M130 55q1 5 5 1q4 4 5-1" fill="none" stroke-width="2.1"/>
-        <g transform="rotate(-5 136 76)" stroke="#a35c59" stroke-width="1.9">
-            <rect x="115" y="63" width="43" height="26" rx="3" fill="#ffadbd"/>
-            <path d="M116 87l17-13h6l18 13" fill="#ffd2d4"/>
-            <path d="M116 65l18 12q2 2 5 0l18-12" fill="#ffe2e5"/>
-            <path d="M137 82C122 74 133 67 137 73C141 66 152 74 137 82Z" fill="#f96280" stroke="none"/>
-        </g>
-        <path d="M109 70c13-8 20 10 6 10q-6 0-9-4M162 68c-13-7-19 11-5 10q6-1 8-5" stroke-width="2.3"/>
-        <path d="${bean}" fill="#ffccd5"/>
-        <path d="M171 71Q177 84 193 82Q211 82 215 70Q218 86 193 86Q170 87 171 71" fill="#fea9b8" stroke="none"/>
-        <path d="M194 48q-2-12-14-10q1 9 14 10q12-2 13-12q-12-2-13 12Z" fill="#abd995" stroke-width="2"/>
-        <path d="M179 58q3-4 9-5" stroke="#fff1ed" stroke-width="3"/>
-        <circle cx="184" cy="67" r="2.4" fill="#603838" stroke="none"/>
-        <path d="M200 65l-4 2l4 2M188 70q3 5 6 0" fill="none" stroke-width="2.1"/>
-        <path d="M179 73h3m19-1h3" stroke="#f38897" stroke-width="4.5"/>
-    </g>
-</svg>`;
+// 桃桃粘豆的题头与外观小样使用同一份原图。面板通过本地滤镜去除棋盘格。
+export const mochi='<img class="gf-dog" src="./guitar-dog.png" width="277" height="281" alt="">';
 
 // 像素图以 150 × 50 为画布，每个台阶落在整数网格上。
 const cloud=`<path d="M0 11V8H3V5H8V2H11V0H18V2H21V6H25V8H29V11Z" fill="#fff"/>

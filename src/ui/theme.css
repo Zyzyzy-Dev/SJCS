@@ -45,23 +45,25 @@
     --head: transparent;
 }
 :root[data-skin=mochi] {
-    --ink: #523642;
-    --paper: #fff0f2;
-    --surface: #fffbf9;
-    --wash: #fff2f5;
-    --line: #f2ced7;
-    --muted: #825868;
-    --accent: #b23965;
-    --heart: #d31e51;
-    --hover: #ffe1e9;
-    --selected: #ffdfeb;
-    --secondary: #70539e;
-    --secondary-wash: #f1e8ff;
-    --radius: 21px;
-    --control: 15px;
-    --shadow: 0 3px 0 #f2ced789;
-    --head: linear-gradient(125deg,#ffdae6,#fff2e6 60%,#ffdae8);
-    --veil: radial-gradient(#e9abba55 1.2px, transparent 1.3px) 0 0 / 15px 15px;
+    --ink: #523a34;
+    --paper: #fff9f1;
+    --surface: #fffdfa;
+    --wash: #fff1e8;
+    --line: #da9f90;
+    --muted: #71534b;
+    --accent: #a83e52;
+    --heart: #c23b52;
+    --hover: #ffe6dc;
+    --selected: #f6c7c8;
+    --secondary: #794330;
+    --secondary-wash: #ffe6c9;
+    --radius: 18px;
+    --control: 11px;
+    --shadow: none;
+    --head: transparent;
+    --cocoa: #774c3d;
+    --rose: #bb5969;
+    --font: "PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", system-ui, sans-serif;
 }
 :root[data-skin=pixel] {
     --ink: #1d3348;
