@@ -12,6 +12,12 @@ import { channelDraft,readDraft,storeChannel,listModels } from './side-api.js';
 
 function changeSetting(s,k,value) {
     const p=s.prefs;
+    // 外观不影响请求，换肤时不要通过 savePrefs 取消正在进行的总结或召回。
+    if(k==='skin') {
+        p.skin=value;
+        s.ctx.saveSettingsDebounced();
+        return;
+    }
     if(k==='small'||k==='large') setWritingPrompt(p,k,value);
     else if(k==='reference') {
         if(!s.id || !p.profile || s.ctx.groupId) throw Error('请先打开单人聊天并选择总结连接');
@@ -60,7 +66,8 @@ async function testJudge(s) {
 // One controller per open dialog. A picker ticket is meaningful only here;
 // raw samples for checking stale writes stay on this side of the channel.
 export function createPanel(send,close,initialKey='') {
-    let page=initialKey?'config':'list',target=initialKey,tab=0,limit=40,scope=1,ticket=0;
+    const expanded=new Set(),visible=new Map();
+    let page=initialKey?'config':'list',target=initialKey,limit=40,scope=1,ticket=0;
     let sample,testingScope,ready=false,editor,probe;
     function endEditor() {
         editor?.job?.abort();
@@ -80,12 +87,19 @@ export function createPanel(send,close,initialKey='') {
         if(changed(s)) {
             dispose();
             context=identity(s);scope++;
-            tab=0;page='list';target='';limit=40;sample=null;reset=true;focus='';edit=false;
+            expanded.clear();
+            page='list';target='';limit=40;sample=null;reset=true;focus='';edit=false;
         }
         const status=runtime.status || (!s.id?'请先打开聊天':!s.on?'当前聊天已暂停':
             !s.prefs.profile?'已记录新回复 · 选择总结连接后才能合并':'已替换的楼层自动隐藏');
+        const data=page==='config'?settingsView(s):listView(s,{limit,expanded,focus,edit});
+        visible.clear();
+        if(page==='list') {
+            limit=Math.max(limit,data.shown);
+            for(const row of data.rows) if(row.id) visible.set(row.id,row.root);
+        }
         send('screen',{page,scope,pick:page==='config' && !!focus,on:s.on,available:!!s.id,title:s.ctx.chatId||'未选聊天',
-            busy:runtime.busy,status,reset,data:page==='config'?settingsView(s):listView(s,{tab,limit,focus,edit})});
+            busy:runtime.busy,status,reset,data});
     }
     function notify(message) {send('status',{scope,message});}
     function choose(key) {
@@ -186,7 +200,7 @@ export function createPanel(send,close,initialKey='') {
         }
         if(type==='list'||type==='config') {
             dispose();
-            page=type;tab=p.tab??0;target='';limit=40;sample=null;
+            page=type;target='';sample=null;
             return refresh(true);
         }
         if(page==='config') {
@@ -238,6 +252,12 @@ export function createPanel(send,close,initialKey='') {
         }
         if(type==='export') return download(s);
         if(type==='more') {limit+=40;return refresh(true);}
+        if(type==='branch') {
+            if(!visible.has(p.key)) return;
+            if(!expanded.delete(p.key)) expanded.add(p.key);
+            return refresh(true);
+        }
+        if(type==='gap') return refresh(true,p.key,s.on);
         const view=currentView(s);
         if(type==='jump') {
             if(!view.rows.some(r=>r.end===p.index) && !view.archives.some(n=>n.start===p.index) &&
@@ -245,21 +265,13 @@ export function createPanel(send,close,initialKey='') {
             close();
             return s.ctx.executeSlashCommandsWithOptions('/chat-jump '+p.index);
         }
-        if(type==='gap'||type==='locate') {
-            const rows=view.rows.filter(r=>r.leaf);
-            const i=rows.findIndex(r=>type==='gap'?r.key===p.key:r.end===p.index);
-            if(i<0) return;
-            tab=0;limit=Math.max(40,rows.length-i);
-            return refresh(true,rows[i].key,type==='gap' && s.on);
-        }
         if(!s.on) return;
         if(type==='stop') return cancel();
         if(type==='merge' && p.level<=view.rows.length) return merge(p.level);
         if(type==='choose') return choose(p.key);
         if(type==='delete') {
-            const node=view.archives.find(n=>n.id===p.key);
-            if(node && tab===(node.level===1?1:2))
-                await deleteSummary(node.id,s.book);
+            if(visible.get(p.key) && view.archives.some(n=>n.id===p.key))
+                await deleteSummary(p.key,s.book);
             return;
         }
         const leaf=view.rows.find(r=>r.key===p.key)?.leaf;

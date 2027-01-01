@@ -1,5 +1,6 @@
 // 拾笺双向消息协议。按窗口用途和方向分别校验字段，拒绝未知命令和多余数据。
 export const themeKeys=['--SmartThemeBorderColor','--SmartThemeBlurTintColor','--SmartThemeBodyColor','--mainFontFamily','--monoFontFamily'];
+export const skins=['paper','auto','mochi','glass','pixel'];
 const record=o=>!!o && typeof o==='object' && !Array.isArray(o) && Object.getPrototypeOf(o)===Object.prototype;
 const text=x=>typeof x==='string';
 const short=x=>text(x) && x.length<=512;
@@ -11,12 +12,13 @@ const list=(test,max=Number.MAX_SAFE_INTEGER)=>arr=>Array.isArray(arr) && arr.le
 const shape=fields=>o=>record(o) && Object.keys(o).length===Object.keys(fields).length &&
     Object.entries(fields).every(([k,test])=>Object.hasOwn(o,k) && test(o[k]));
 const oneOf=(...values)=>v=>values.includes(v);
-const empty=shape({}),scope=int(1),tab=int(0,2),floor=int(0),level=int(1);
+const empty=shape({}),scope=int(1),depth=int(0),floor=int(0),level=int(1);
 const command=fields=>shape({scope,...fields});
 const active=command({}), item=command({key});
 const number=int(1,10000000);
 const promptKey=oneOf('small','large','preamble');
 const settings={
+    skin:oneOf(...skins),
     enabled:bool, stripNote:bool,floorPanel:bool, auto:bool,keep:int(1,9999),reserve:int(0,9999),users:bool,
     profile:short,reference:bool,small:text,large:text,largeStyle:oneOf('compact','detailed'),preamble:text,
     recall:bool,judge:short,limit:int(1,20),timeout:int(1,120),full:bool,note:short,body:short,
@@ -44,11 +46,11 @@ function rule(r) {
 const theme=o=>record(o) && Object.keys(o).every(k=>themeKeys.includes(k) && short(o[k]) &&
     !/[;{}\\<>@\x00-\x1f]|(?:url|image|var|env)\s*\(/i.test(o[k]));
 const note=shape({text,error:text,kind:short,time:text,heart:bool,review:bool,merged:bool});
-const row=shape({key,end:floor,eligible:bool,held:bool,detached:bool,stripped:bool,restore:bool,
+const row=shape({depth,key,end:floor,eligible:bool,held:bool,detached:bool,stripped:bool,restore:bool,
     conflict:bool,text,error:text,kind:short,time:text,heart:bool,review:bool,merged:bool});
-const archive=shape({id:key,level,start:floor,end:floor,text,held:bool,root:bool,children:int(1)});
-const summary=v=>shape({tab,rows:list(v?.tab===0?row:archive),count:floor,missing:floor,gap:short,
-    levels:list(level),held:bool,nested:bool,focus:short,edit:bool})(v);
+const archive=shape({depth,id:key,level,start:floor,end:floor,text,held:bool,root:bool,children:int(1),expanded:bool});
+const summary=shape({rows:list(r=>r?.id!==undefined?archive(r):row(r)),count:int(0),shown:int(0),missing:int(0),gap:short,
+    levels:list(level),held:bool,focus:short,edit:bool});
 const channelId=id=>text(id) && /^@side:[a-f0-9]{32}$/.test(id);
 const draftId=id=>id===''||channelId(id);
 const action=oneOf('models','test','save','delete');
@@ -69,18 +71,18 @@ const screen=v=>shape({scope,on:bool,title:text,available:bool,busy:bool,status:
     page:oneOf('list','config'),data:v?.page==='list'?summary:config})(v);
 const incoming={
     floor:{ready:empty,height:shape({height:int(1,100000)}),heart:empty,choose:empty,save:shape({text,base:text})},
-    panel:{ready:empty,close:empty,list:command({tab}),config:active,more:active,export:active,
+    panel:{ready:empty,close:empty,list:active,config:active,more:active,export:active,
         editChannel:command({id:draftId}),endChannel:command({ticket:scope}),testSummary:active,
         setting,add:active,minus:active,reset:command({key:promptKey}),test:active,stop:active,
-        jump:command({index:floor}),locate:command({index:floor}),merge:command({level}),
+        jump:command({index:floor}),branch:item,merge:command({level}),
         delete:item,heart:item,retry:item,gap:item,choose:item,save:command({key,text,base:text}),
         sample:active,rule:command({ticket:scope,rule,apply:bool,fromSample:bool})},
 };
 // 只有从已验证的 channelDraft 获得的独立端口能提交新密钥。
 const privateCommands={panel:{channelAction:command({...channelFields,action,secret:v=>text(v)&&v.length<=8192})}};
 const outgoing={
-    floor:{theme,floor:note,result:shape({ok:bool,message:text})},
-    panel:{theme,screen,status:command({message:text}),sample:command({ticket:scope,target:bool,
+    floor:{theme,skin:settings.skin,floor:note,result:shape({ok:bool,message:text})},
+    panel:{theme,skin:settings.skin,screen,status:command({message:text}),sample:command({ticket:scope,target:bool,
         source:s=>s===null || shape({raw:text,end:floor,review:bool})(s)}),
         channelDraft:command({...channelFields,id:draftId,hasKey:bool}),
         channelResult:command({ticket:scope,action,ok:bool,message:text,models:list(short)}),

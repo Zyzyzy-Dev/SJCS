@@ -20,7 +20,10 @@ export function connectHost(kind,onMessage) {
             editor?.close();
             editor=event.ports[0];
         }
-        if(message.type==='theme') {
+        if(message.type==='skin') {
+            document.documentElement.dataset.skin=message.payload;
+            document.dispatchEvent(new Event('skinchange'));
+        } else if(message.type==='theme') {
             const style=document.documentElement.style;
             for(const k of themeKeys) {
                 if(message.payload[k]) style.setProperty(k,message.payload[k]);

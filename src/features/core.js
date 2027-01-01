@@ -7,7 +7,7 @@ import { knownTime } from './history.js';
 export const KEY = 'gufa_history_v1';
 export const defaults = () => ({
     keep: 5, reserve: 3, stripNote: false, refs:{}, preamble:'', counts: [10,5,2],
-    auto: true, users: false, floorPanel: false, profile: '', small: '', large: '', largeStyle: 'compact',
+    auto: true, users: false, floorPanel: false, skin: 'paper', profile: '', small: '', large: '', largeStyle: 'compact',
     recall: false, judge: '', full: false, limit: 3, timeout: 8, tags: {}, chats: {},
 });
 // 始终优先沿用原先的条数。更早的楼层设置把玩家发言也算在 L1 内，需换算一次。

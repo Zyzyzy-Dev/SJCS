@@ -11,23 +11,19 @@ button[data-k=profile] {
     font-size: .95rem;
 }
 button[data-k=profile]::after {
-    content: "";
-    width: 8px;
-    height: 8px;
+    content: "+";
+    font: 20px/1 var(--mono);
+    color: var(--accent);
     flex: none;
-    margin: -4px 1px 0 6px;
-    border: solid currentColor;
-    border-width: 0 1.6px 1.6px 0;
-    transform: rotate(45deg);
 }
 button[data-k=profile][aria-expanded=true] { border-color: var(--accent); }
-button[data-k=profile][aria-expanded=true]::after { transform: rotate(-135deg); margin-top: 4px; }
+button[data-k=profile][aria-expanded=true]::after { content: "−"; }
 #gf-profile-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gf-profile-menu {
     margin: 8px 0 12px;
     background: var(--paper);
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: var(--radius);
     overflow: hidden;
 }
 .gf-profile-search {
@@ -123,7 +119,7 @@ button[data-k=profile][aria-expanded=true]::after { transform: rotate(-135deg); 
     overflow: auto;
     padding: 0;
     border: 1px solid var(--line);
-    border-radius: 15px;
+    border-radius: var(--radius);
     color: var(--ink);
     background: var(--surface);
     box-shadow: 0 14px 48px rgb(0 0 0 / .28);

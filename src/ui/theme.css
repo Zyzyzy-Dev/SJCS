@@ -1,36 +1,121 @@
-/* 主窗口和楼层编辑器共用的色板与字体。缺少酒馆主题值时使用本地默认值。 */
+/* 共享色板。各套外观都为正文、表单和浮层提供实色底，透明度仅用在外壳。 */
 :root {
+    --font: "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+    --serif: "Songti SC", "STSong", "SimSun", serif;
+    --mono: ui-monospace, Consolas, monospace;
+    --ink: #263d37;
+    --paper: #f4f2e9;
+    --surface: #fffef8;
+    --wash: #f3f4ec;
+    --line: #d9dfd2;
+    --muted: #646f65;
+    --accent: #246551;
+    --heart: #bd514d;
+    --hover: #e5eee1;
+    --selected: #e2eee5;
+    --secondary: #955030;
+    --secondary-wash: #f9ebdc;
+    --radius: 14px;
+    --control: 9px;
+    --shadow: 0 2px 5px #463d2010, 0 1px 1px #463d2005;
+    --head: linear-gradient(120deg, #f3f5e8, #fbf5e7 62%, #e4eee3);
+    --shell: var(--paper);
+    --veil: none;
+}
+:root[data-skin=mochi] {
+    --ink: #523642;
+    --paper: #fff0f2;
+    --surface: #fffbf9;
+    --wash: #fff2f5;
+    --line: #f2ced7;
+    --muted: #825868;
+    --accent: #b23965;
+    --heart: #d31e51;
+    --hover: #ffe1e9;
+    --selected: #ffdfeb;
+    --secondary: #70539e;
+    --secondary-wash: #f1e8ff;
+    --radius: 21px;
+    --control: 15px;
+    --shadow: 0 3px 0 #f2ced789;
+    --head: linear-gradient(125deg,#ffdae6,#fff2e6 60%,#ffdae8);
+    --veil: radial-gradient(#e9abba55 1.2px, transparent 1.3px) 0 0 / 15px 15px;
+}
+:root[data-skin=pixel] {
+    --ink: #1d3348;
+    --paper: #e3eff6;
+    --surface: #fffdf0;
+    --wash: #f2f3e3;
+    --line: #385369;
+    --muted: #506175;
+    --accent: #175770;
+    --heart: #c03239;
+    --hover: #ffe79d;
+    --selected: #ffdb70;
+    --secondary: #884520;
+    --secondary-wash: #ffdc97;
+    --radius: 2px;
+    --control: 1px;
+    --shadow: 3px 3px 0 #395367;
+    --head: linear-gradient(#a6dcff,#d2f1ff);
+    --veil: linear-gradient(90deg,#fff7 1px,transparent 1px) 0 0/16px 16px,
+        linear-gradient(#fff7 1px,transparent 1px) 0 0/16px 16px;
+    --font: Consolas, "Microsoft YaHei UI", monospace;
+}
+:root[data-skin=glass] {
+    color-scheme: dark;
+    --ink: #ecf3ff;
+    --paper: #151e38;
+    --surface: #232e4b;
+    --wash: #303c5b;
+    --line: #526384;
+    --muted: #bdcce4;
+    --accent: #a0e3ff;
+    --heart: #ffa2bc;
+    --hover: #394e72;
+    --selected: #334e70;
+    --secondary: #f0cdfd;
+    --secondary-wash: #493b64;
+    --shadow: inset 0 1px #f8faff1f, 0 4px 12px #0b14351a;
+    --head: linear-gradient(120deg,#23305bb8,#38498152,#472e5c70);
+    --veil: radial-gradient(ellipse at 5% 48%,#4da5cc42,transparent 63%),
+        radial-gradient(ellipse at 100% 0,#9666df52,transparent 64%);
+}
+:root[data-skin=auto] {
     --font: var(--mainFontFamily, system-ui), "Microsoft YaHei", sans-serif;
     --mono: var(--monoFontFamily, ui-monospace), Consolas, monospace;
-    --ink: #f2f4fc;
-    --paper: #1c2130;
-    --surface: #262d40;
-    --wash: #323b50;
-    --line: #465066;
-    --muted: #c6cfe2;
-    --accent: #ffbea8;
-    --heart: #ff99ab;
-    --hover: #424f67;
-    --selected: #473740;
+    --head: linear-gradient(115deg,#ffffff19,transparent);
 }
-
-/* 毛玻璃主题只提供色调，面板自身始终不透明。按底色亮度选择强调色和文字对比度。 */
+/* 以酒馆的底色定明暗和色相，去除原透明度。中灰分流到浅纸或深纸，避免灰底灰字。 */
 @supports (color: oklch(from white round(nearest, l, 1) c h / 1)) and (color: color-mix(in srgb, black, white)) {
-    :root {
-        --base: oklch(from var(--SmartThemeBodyColor, #f2f4fc) calc(.97 - .72 * round(nearest, l, 1)) .022 267);
-        /* 中灰毛玻璃去掉透明度后也要可读，避开正文与底色亮度相近的区间。 */
-        --paper: oklch(from var(--SmartThemeBlurTintColor, var(--base)) calc(.18 + .2 * l + .6 * round(nearest, l - .12, 1)) min(c, .075) h / 1);
-        --contrast: oklch(from var(--paper) clamp(.14, (.61 - l) * 32, .98) .014 267);
+    :root[data-skin=auto] {
+        --base: oklch(from var(--SmartThemeBodyColor, #242c30) calc(.96 - .68 * round(nearest, l, 1)) .022 218 / 1);
+        --paper: oklch(from var(--SmartThemeBlurTintColor, var(--base)) calc(.19 + .14 * l + .63 * round(nearest, l - .12, 1)) min(c, .06) h / 1);
+        --contrast: oklch(from var(--paper) clamp(.18, (.61 - l) * 32, .98) .015 h);
         --foreground: rgb(from var(--SmartThemeBodyColor, var(--contrast)) r g b / 1);
-        --ink: color-mix(in srgb, var(--contrast) 85%, var(--foreground));
+        --ink: color-mix(in srgb, var(--contrast) 84%, var(--foreground));
         --surface: color-mix(in srgb, var(--ink) 5%, var(--paper));
         --wash: color-mix(in srgb, var(--ink) 10%, var(--paper));
-        --hover: color-mix(in srgb, var(--ink) 17%, var(--paper));
-        --base-line: color-mix(in srgb, var(--ink) 25%, var(--paper));
-        --line: color-mix(in srgb, var(--base-line) 72%, var(--SmartThemeBorderColor, var(--base-line)));
+        --hover: color-mix(in srgb, var(--ink) 14%, var(--paper));
+        --base-line: color-mix(in srgb, var(--ink) 22%, var(--paper));
+        --border: rgb(from var(--SmartThemeBorderColor, var(--base-line)) r g b / 1);
+        --line: color-mix(in srgb, var(--base-line) 76%, var(--border));
         --muted: color-mix(in srgb, var(--ink) 76%, var(--paper));
-        --accent: oklch(from var(--paper) clamp(.44, (.61 - l) * 32, .86) .096 45);
-        --heart: oklch(from var(--paper) clamp(.48, (.61 - l) * 32, .8) .132 6);
-        --selected: color-mix(in srgb, var(--accent) 14%, var(--surface));
+        --accent: oklch(from var(--paper) clamp(.40, (.61 - l) * 32, .87) .085 h);
+        --heart: oklch(from var(--paper) clamp(.46, (.61 - l) * 32, .81) .134 6);
+        --selected: color-mix(in srgb, var(--accent) 13%, var(--surface));
+        --secondary: var(--accent);
+        --secondary-wash: var(--selected);
+        --veil: radial-gradient(ellipse at 85% 10%,color-mix(in srgb, var(--border) 26%, transparent),transparent 68%);
     }
+}
+/* 不支持背景模糊的浏览器使用不透明回退。 */
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    :root[data-skin=glass] { --shell: rgb(14 23 48 / .82); }
+    @supports (color: color-mix(in srgb, black, white)) {
+        :root[data-skin=auto] { --shell: color-mix(in srgb, var(--paper) 88%, transparent); }
+    }
+}
+@media (prefers-reduced-transparency: reduce) {
+    :root:is([data-skin=glass],[data-skin=auto]) { --shell: var(--paper); }
 }

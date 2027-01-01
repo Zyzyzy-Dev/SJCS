@@ -29,24 +29,34 @@ export function settingsView(s) {
         decision:p.recall?{judge:p.judge,limit:p.limit,timeout:p.timeout,full:p.full,last:runtime.last}:null,
     };
 }
-function leafView(r,merged) {
+function leafView(r,depth) {
     const l=r.leaf,original=l.extracted||l.presetText;
-    return {key:r.key,end:r.end,eligible:!!r.eligible,held:!!r.held,detached:!!r.detached,
+    return {depth,key:r.key,end:r.end,eligible:!!r.eligible,held:!!r.held,detached:!!r.detached,
         stripped:!!(l.extracted||l.stripped),restore:!!original && original!==l.text,
         text:l.text||'',time:l.time||'',kind:l.kind||'',error:l.error||'',
-        conflict:!!l.conflict,heart:!!l.heart,review:!!l.review,merged};
+        conflict:!!l.conflict,heart:!!l.heart,review:!!l.review,merged:depth>0};
 }
-export function listView(s,{tab,limit,focus='',edit=false}) {
-    const v=currentView(s),leaves=v.rows.filter(r=>r.leaf);
-    const merged=new Set(v.covered),roots=new Set(v.roots);
-    const records=tab===0?leaves:[...v.byId.values()].filter(n=>tab===1?n.level===1:n.level>=2)
-        .sort((a,b)=>a.end-b.end||a.level-b.level);
+export function listView(s,{limit,expanded,focus='',edit=false}) {
+    const v=currentView(s),merged=new Set(v.covered);
+    // 前情用的 roots 不含保留正文及待补楼层。列表还要展示这些未合并的 L0。
+    const leaves=v.rows.filter(r=>r.leaf && !merged.has(r));
+    const records=[...v.archives,...leaves].sort((a,b)=>b.end-a.end);
     const gaps=leaves.filter(r=>r.leaf.error);
+    const target=focus?records.findIndex(n=>n.key===focus && n.leaf?.error):-1;
+    const shown=Math.min(records.length,Math.max(limit,target+1));
     const ready=mergeable(v.roots,s.prefs.reserve);
     const levels=[...new Set(ready.filter((n,i)=>!n.level ||
         (ready[i+1]?.level===n.level && ready[i+1].start===n.end+1)).map(n=>n.level+1))].sort((a,b)=>a-b);
-    const rows=records.slice(-limit).reverse().map(n=>tab===0?leafView(n,merged.has(n)):
-        {id:n.id,start:n.start,end:n.end,level:n.level,text:n.text,root:roots.has(n),held:!!n.held,children:n.children.length});
-    return {tab,rows,count:records.length,missing:gaps.length,gap:gaps[0]?.key||'',levels,
-        held:v.roots.some(n=>n.held),nested:!!tab && records.some(n=>!roots.has(n)),focus,edit};
+    // 只对顶层分页。parts 已按归档时的来源顺序校验，折叠时不发送下层内容。
+    const rows=[];
+    function visit(n,depth) {
+        if(!n.level) return rows.push(leafView(n,depth));
+        const open=expanded.has(n.id);
+        rows.push({depth,id:n.id,start:n.start,end:n.end,level:n.level,text:n.text,root:depth===0,
+            held:!!n.held,children:n.parts.length,expanded:open});
+        if(open) for(const child of n.parts) visit(child,depth+1);
+    }
+    for(let i=0;i<shown;i++) visit(records[i],0);
+    return {rows,count:records.length,shown,missing:gaps.length,gap:gaps[0]?.key||'',levels,
+        held:v.roots.some(n=>n.held),focus:target<0?'':focus,edit:target>=0 && edit};
 }

@@ -1,8 +1,15 @@
 // 管理酒馆侧的 iframe 通道，按来源窗口分发消息并同步五项主题值。
-import { packet, receive, receivePrivate, themeKeys } from '../bridge/protocol.js';
+import { packet, receive, receivePrivate, themeKeys, skins } from '../bridge/protocol.js';
 
 const peers=new Map();
-let timer,previous;
+let timer,previous,skin;
+// 独立传递选定的内置外观，不扩大酒馆 CSS 变量的同步范围。
+export function syncSkin(value) {
+    const next=skins.includes(value)?value:'paper';
+    if(skin===next) return;
+    skin=next;
+    for(const peer of peers.values()) peer.send('skin',skin);
+}
 function readTheme() {
     const style=getComputedStyle(document.body);
     const data={};
@@ -51,6 +58,7 @@ export function connectFrame(frame,kind,onMessage) {
             editor=undefined;
             ready=true;
             send('theme',readTheme());
+            if(skin) send('skin',skin);
         }
         if(ready) onMessage(message);
     }

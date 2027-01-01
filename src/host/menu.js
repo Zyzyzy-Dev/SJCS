@@ -2,11 +2,21 @@
 import { get, state, runtime } from './session.js';
 import { bind, installClockRegex } from './events.js';
 import { bindPreview } from './preview.js';
-import { connectFrame } from './frames.js';
+import { connectFrame, syncSkin } from './frames.js';
 import { createPanel } from './panel.js';
 import { refreshFloors } from './floors.js';
 
 let dialog,controller;
+function appearance(value) {
+    syncSkin(value);
+    if(!dialog) return;
+    // 模糊放在宿主壳层。iframe 内的滤镜无法模糊外层聊天。
+    const glass=value==='auto' || value==='glass';
+    const filter=glass?'blur(22px) saturate(135%)':'none';
+    dialog.style.setProperty('backdrop-filter',filter,'important');
+    dialog.style.setProperty('-webkit-backdrop-filter',filter,'important');
+    dialog.style.setProperty('border-radius',value==='pixel'?'4px':'20px','important');
+}
 function show(key='') {
     if(dialog?.open) {
         if(key) controller.choose(key);
@@ -19,11 +29,13 @@ function show(key='') {
     frame.title='拾笺';
     // ST themes can target all dialogs. Restrict these overrides to the two
     // outer boxes. Neither document imports the other's stylesheets.
-    shell.style.cssText='all:initial!important;display:block!important;position:fixed!important;inset:0!important;margin:auto!important;width:min(96vw,690px)!important;height:min(92vh,800px)!important;height:min(92dvh,800px)!important;border-radius:16px!important;overflow:hidden!important;';
+    shell.style.cssText='all:initial!important;display:block!important;position:fixed!important;inset:0!important;margin:auto!important;width:min(96vw,690px)!important;height:min(92vh,800px)!important;height:min(92dvh,800px)!important;overflow:hidden!important;';
     frame.style.cssText='all:initial!important;display:block!important;width:100%!important;height:100%!important;border:0!important;';
     shell.append(frame);
     document.body.append(shell);
     dialog=shell;
+    appearance(state().prefs.skin);
+    shell.style.setProperty('box-shadow','0 22px 80px #10162845, 0 4px 15px #10162822','important');
     let peer;
     function close() {
         if(dialog!==shell) return;
@@ -49,9 +61,11 @@ function show(key='') {
     frame.focus();
 }
 function refresh() {
+    const s=state();
+    appearance(s.prefs.skin);
     refreshFloors();
     const launch=document.getElementById('gufa-entry');
-    if(launch) launch.title=state().on?'拾笺 · 已启用':'拾笺 · 未启用';
+    if(launch) launch.title=s.on?'拾笺 · 已启用':'拾笺 · 未启用';
     controller?.refresh();
 }
 function mount() {

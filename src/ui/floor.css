@@ -6,9 +6,9 @@ html { overflow: hidden; }
 section {
     font: normal 14px/1.6 var(--font);
     color: var(--ink);
-    background: var(--paper);
+    background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: var(--radius);
     overflow: hidden;
 }
 header, footer, button { display: flex; align-items: center; }
@@ -43,7 +43,7 @@ svg {
 .preview { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 1; text-align: left; }
 .heart[aria-pressed=true] { color: var(--heart, var(--accent)); }
 .heart[aria-pressed=true] svg { fill: currentColor; }
-.toggle[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
+.toggle[aria-expanded=true] svg:last-child path:last-child { display: none; }
 .note { border-top: 1px solid var(--line); padding: 10px 14px 13px; max-height: 99000px; overflow: auto; }
 p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; line-height: 1.8; }
 .scope { font-size: 13px; color: var(--accent); background: var(--wash); margin-top: 8px; }
