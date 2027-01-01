@@ -64,6 +64,11 @@ textarea {
 footer { gap: 6px; margin-top: 8px; justify-content: flex-end; flex-wrap: wrap; }
 .save, .save:enabled:hover { background: var(--accent); color: var(--paper); font-weight: 600; padding-inline: 13px; }
 small { color: var(--accent); flex: 1; min-width: 0; }
+:root[data-skin=paper] section { font-size: 15px; }
+:root[data-skin=paper] header { background: var(--paper); }
+:root[data-skin=paper] .note { border-top: 3px double var(--line); }
+:root[data-skin=paper] :is(button,textarea) { border-radius: var(--control); }
+:root[data-skin=paper] svg { stroke-width: 1.55; }
 @media (max-width: 520px) {
     header { gap: 0; padding: 2px; }
     button { min-height: 38px; }

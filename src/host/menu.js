@@ -15,7 +15,10 @@ function appearance(value) {
     const filter=glass?'blur(22px) saturate(135%)':'none';
     dialog.style.setProperty('backdrop-filter',filter,'important');
     dialog.style.setProperty('-webkit-backdrop-filter',filter,'important');
-    dialog.style.setProperty('border-radius',value==='pixel'?'4px':'20px','important');
+    // 老存档可能没有 skin，沿用面板默认的花间笺。
+    const paper=!value || value==='paper';
+    dialog.style.setProperty('border-radius',paper?'2px':value==='pixel'?'4px':'20px','important');
+    dialog.style.setProperty('box-shadow',paper?'0 6px 25px #231d1429':'0 22px 80px #10162845, 0 4px 15px #10162822','important');
 }
 function show(key='') {
     if(dialog?.open) {
@@ -35,7 +38,6 @@ function show(key='') {
     document.body.append(shell);
     dialog=shell;
     appearance(state().prefs.skin);
-    shell.style.setProperty('box-shadow','0 22px 80px #10162845, 0 4px 15px #10162822','important');
     let peer;
     function close() {
         if(dialog!==shell) return;

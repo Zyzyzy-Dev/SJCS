@@ -269,7 +269,7 @@ summary strong { flex: none; font-weight: 600; margin-right: auto; }
 .gf-skins button { position: relative; flex-direction: column; font-weight: 600; font-size: .86rem; padding: 4px 4px 8px; }
 .gf-skins button span { width: 100%; border-radius: min(8px,var(--control)); }
 .gf-skins button svg:not(.gf-icon) { width: 100%; height: 52px; display: block; }
-.gf-skins [data-skin=paper] span { background: #eef1e2; }
+.gf-skins [data-skin=paper] span { background: #f6f0e4; }
 .gf-skins [data-skin=mochi] span { background: #ffe4ec; }
 .gf-skins [data-skin=pixel] span { background: #bef0ff; }
 .gf-skins [data-skin=glass] span { background: #27345c; }
@@ -330,7 +330,6 @@ textarea[data-k=small], textarea[data-k=large] {
 
 
 /* 每套外观的纸张、边线与控件。 */
-:root[data-skin=paper] .gf-frame { background-image: repeating-linear-gradient(0deg,#96703c05 0 1px,transparent 1px 4px); }
 :root[data-skin=glass] .gf-frame { border-color: #bfdcff70; }
 :root[data-skin=glass] :is(article,.gf-config > details) { background-image: linear-gradient(115deg,#53678739,transparent 60%); }
 :root[data-skin=mochi] .gf-strip { border-block-style: dashed; }
@@ -397,4 +396,227 @@ textarea[data-k=small], textarea[data-k=large] {
 }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; }
+}
+
+/* 花间笺 · 外框的四枚套角固定在版心之外，不随正文滚动。 */
+:root[data-skin=paper] #gufa {
+    --rim: 6px;
+    --rule: #b09b79;
+    --gilt: #aa8e66;
+    --grain: radial-gradient(ellipse 5px 1px at 32% 22%, #7f5a2705, transparent) 0 0 / 23px 19px,
+        radial-gradient(ellipse 2px 6px at 69% 45%, #764e2404, transparent) 0 0 / 17px 27px,
+        radial-gradient(ellipse 7px 3px at 47% 91%, #fff3, transparent) 0 0 / 29px 33px;
+    position: relative;
+    padding: var(--rim);
+    background: var(--grain), var(--paper);
+}
+:root[data-skin=paper] .gf-frame {
+    --gutter: 15px;
+    background: transparent;
+    border: 4px double var(--rule);
+    border-radius: 0;
+}
+:root[data-skin=paper] :is(#gufa,.gf-frame)::before,
+:root[data-skin=paper] :is(#gufa,.gf-frame)::after {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    pointer-events: none;
+    width: 7px;
+    height: 7px;
+    border: 1px solid var(--gilt);
+    outline: 1px solid var(--rule);
+    outline-offset: 2px;
+}
+:root[data-skin=paper] #gufa::before { top: 9px; left: 9px; }
+:root[data-skin=paper] #gufa::after { top: 9px; right: 9px; }
+:root[data-skin=paper] .gf-frame::before { bottom: 9px; left: 9px; }
+:root[data-skin=paper] .gf-frame::after { bottom: 9px; right: 9px; }
+
+/* 题字、白梅和栏线。题头右侧始终留给设置和关闭按钮。 */
+:root[data-skin=paper] .gf-mast {
+    height: clamp(75px,12.5vh,98px);
+    padding: 0 11px 0 23px;
+    gap: 10px;
+}
+:root[data-skin=paper] .gf-brand { width: 31%; }
+:root[data-skin=paper] .gf-brand strong {
+    font-family: "STKaiti","Kaiti SC","KaiTi","DFKai-SB",var(--serif);
+    font-size: 2.75rem;
+    font-weight: 700;
+    line-height: 1.18;
+    letter-spacing: .075em;
+    color: #313f32;
+}
+:root[data-skin=paper] .gf-seal { transform: none; color: #b05238; width: 18px; height: 18px; }
+:root[data-skin=paper] .gf-seal rect { rx: 3px; }
+:root[data-skin=paper] .gf-desc { font-size: .97rem; margin: 1px 0 0 2px; }
+:root[data-skin=paper] .gf-art svg { max-width: 274px; margin: 0 auto; }
+:root[data-skin=paper] .gf-icon { stroke-width: 1.55; }
+:root[data-skin=paper] .gf-page button,
+:root[data-skin=paper] [data-act=merge] {
+    min-height: 34px;
+    padding: 5px 12px;
+    font-size: 1rem;
+    border: 1px solid #65694e;
+    background: transparent;
+    font-weight: 550;
+    color: #394c3b;
+}
+:root[data-skin=paper] [data-act=close] { color: var(--muted); min-width: 40px; }
+:root[data-skin=paper] .gf-strip {
+    flex: none;
+    margin: 0 7px;
+    padding: 6px 11px;
+    border-block: 4px double var(--rule);
+    background: transparent;
+}
+:root[data-skin=paper] .gf-switch label { font-size: 1.02rem; font-weight: 530; gap: 11px; }
+:root[data-skin=paper] small { font-size: .92rem; }
+:root[data-skin=paper] .gf-body { padding-block: 10px 19px; scrollbar-color: var(--line) transparent; }
+:root[data-skin=paper] .gf-index { margin: 0 5px 6px; gap: 12px; }
+:root[data-skin=paper] .gf-index h3 { margin: 0; font: 700 1.32rem/1.5 var(--serif); letter-spacing: .045em; }
+:root[data-skin=paper] [data-act=export] { color: #45543f; font-size: 1rem; }
+:root[data-skin=paper] .gf-merges { margin: 4px 5px 16px; }
+
+/* 笺页只用一圈细框。层级沿用浅色题签，正文折叠仍由面板测量。 */
+:root[data-skin=paper] article {
+    padding: 12px 18px 6px;
+    margin: 14px 0;
+    border-color: #b9a585;
+    background: var(--grain),var(--surface);
+}
+:root[data-skin=paper] article header { gap: 10px; min-height: 28px; }
+:root[data-skin=paper] article[data-level="0"] header { margin-right: -5px; }
+:root[data-skin=paper] article header strong { font-size: 1.1rem; font-weight: 650; }
+:root[data-skin=paper] article header small { font-size: .96rem; }
+:root[data-skin=paper] article .gf-level {
+    padding: 2px 9px;
+    font: 600 .95rem/1.45 var(--font);
+    font-variant-numeric: lining-nums;
+    color: #314f40;
+    background: var(--selected);
+    box-shadow: none;
+    border-radius: 3px;
+}
+:root[data-skin=paper] article[data-level="1"] .gf-level { color: var(--secondary); background: var(--secondary-wash); }
+:root[data-skin=paper] article:not([data-level="0"],[data-level="1"]) .gf-level { background: #d9e6de; color: #234c43; }
+:root[data-skin=paper] :is(.gf-gap,.gf-highlight) { border-color: var(--heart); }
+:root[data-skin=paper] .gf-state::before { display: none; }
+:root[data-skin=paper] .gf-state { color: var(--accent); }
+:root[data-skin=paper] [data-act=heart] { font-size: 18px; min-height: 40px; min-width: 40px; margin: -6px 0; }
+:root[data-skin=paper] [data-act=heart]:hover { color: var(--heart); }
+:root[data-skin=paper] .gf-time { font-size: .96rem; margin: 5px 0 7px; font-variant-numeric: lining-nums tabular-nums; }
+:root[data-skin=paper] .gf-time svg { color: #49563f; }
+:root[data-skin=paper] .gf-text {
+    font-size: 1.08rem;
+    font-weight: 485;
+    line-height: 1.72;
+    letter-spacing: .023em;
+    text-align: justify;
+    line-break: strict;
+    margin: 8px 1px 11px;
+}
+:root[data-skin=paper] [data-act=read] { font-size: 1rem; font-weight: 570; margin: -6px 0 6px; min-height: 33px; }
+:root[data-skin=paper] article footer { border-color: #baab92; gap: 1px; padding-top: 3px; }
+:root[data-skin=paper] article footer button {
+    min-height: 36px;
+    padding: 5px 11px;
+    position: relative;
+    font-size: .96rem;
+    color: var(--ink);
+}
+:root[data-skin=paper] article footer button + button::before {
+    content: "";
+    position: absolute;
+    left: -1px;
+    width: 1px;
+    height: 1em;
+    background: var(--line);
+}
+:root[data-skin=paper] article footer :is(svg,[data-act=edit],[data-act=branch]) { color: var(--accent); }
+:root[data-skin=paper] article footer [data-act=branch] { background: none; font-weight: 600; padding-left: 2px; }
+:root[data-skin=paper] article footer [data-act=choose]::after {
+    content: "";
+    width: .88em;
+    height: .88em;
+    order: -1;
+    color: var(--accent);
+    border: 1px dashed currentColor;
+    border-radius: 2px;
+}
+:root[data-skin=paper] article footer button:last-child { padding-right: 4px; }
+:root[data-skin=paper] article footer [data-act=finish] { color: var(--surface); }
+:root[data-skin=paper] article footer [data-act=delete-summary]:hover { color: var(--heart); }
+:root[data-skin=paper] .gf-frame button:enabled:hover { background-color: var(--hover); color: var(--accent); }
+:root[data-skin=paper] .gf-frame [data-act=finish]:enabled:hover { background-color: var(--ink); color: var(--surface); }
+
+/* 设置按目录排版，行首图标与行尾加减保留。 */
+:root[data-skin=paper] .gf-config { border-block: 1px solid var(--line); margin: 6px 3px; }
+:root[data-skin=paper] .gf-config > details { border: 0; border-radius: 0; background: transparent; margin: 0; }
+:root[data-skin=paper] .gf-config > details + details { border-top: 1px solid var(--line); }
+:root[data-skin=paper] .gf-config > details > summary { border-radius: 0; min-height: 61px; padding-inline: 10px; }
+:root[data-skin=paper] .gf-config > details > summary .gf-icon {
+    padding: 0;
+    width: 20px;
+    height: 20px;
+    background: none;
+    color: var(--accent);
+}
+:root[data-skin=paper] .gf-config > details > summary strong { font-size: 1.05rem; font-weight: 600; }
+:root[data-skin=paper] .gf-config > details[open] { background: var(--surface); }
+:root[data-skin=paper] .gf-config > details[open] > summary .gf-icon { color: var(--heart); }
+:root[data-skin=paper] .gf-config > details[open] > summary::after { color: var(--heart); }
+:root[data-skin=paper] .gf-options { margin-inline: 13px; }
+:root[data-skin=paper] .gf-skins button { background: transparent; }
+:root[data-skin=paper] .gf-skins button[aria-pressed=true] { box-shadow: none; border-color: var(--accent); }
+:root[data-skin=paper] .gf-skins .gf-icon { border-radius: 3px; background: var(--heart); }
+:root[data-skin=paper] .gf-fields:not(:empty) { border-radius: 4px; }
+:root[data-skin=paper] :is(.gf-channel,.gf-profile-menu) { box-shadow: none; }
+
+@media (max-width: 540px) {
+    :root[data-skin=paper] #gufa { --rim: 4px; }
+    :root[data-skin=paper] .gf-frame { --gutter: 8px; border-width: 3px; }
+    :root[data-skin=paper] :is(#gufa,.gf-frame)::before,
+    :root[data-skin=paper] :is(#gufa,.gf-frame)::after { width: 5px; height: 5px; outline-offset: 1px; }
+    :root[data-skin=paper] #gufa::before { top: 6px; left: 6px; }
+    :root[data-skin=paper] #gufa::after { top: 6px; right: 6px; }
+    :root[data-skin=paper] .gf-frame::before { bottom: 6px; left: 6px; }
+    :root[data-skin=paper] .gf-frame::after { bottom: 6px; right: 6px; }
+    :root[data-skin=paper] .gf-mast { height: 76px; padding: 0 4px 0 12px; gap: 2px; }
+    :root[data-skin=paper] .gf-brand strong { font-size: 1.88rem; }
+    :root[data-skin=paper] .gf-seal { width: 15px; height: 15px; }
+    :root[data-skin=paper] .gf-desc { font-size: .82rem; }
+    :root[data-skin=paper] .gf-page button { padding-inline: 7px; font-size: .94rem; }
+    :root[data-skin=paper] .gf-strip { padding: 4px 6px; margin-inline: 4px; border-width: 3px; }
+    :root[data-skin=paper] .gf-strip small { font-size: .83rem; }
+    :root[data-skin=paper] .gf-switch label { font-size: .95rem; gap: 7px; min-height: 35px; }
+    :root[data-skin=paper] .gf-body { padding-block: 6px 12px; }
+    :root[data-skin=paper] .gf-index { gap: 6px; margin: 0 3px 4px; }
+    :root[data-skin=paper] .gf-index h3 { font-size: 1.13rem; }
+    :root[data-skin=paper] .gf-merges { margin: 0 3px 12px; }
+    :root[data-skin=paper] :is([data-act=merge],[data-act=read],.gf-page button) { min-height: 38px; }
+    :root[data-skin=paper] article { padding: 10px 11px 4px; margin: 11px 0; }
+    :root[data-skin=paper] article header { gap: 7px; }
+    :root[data-skin=paper] .gf-time { font-size: .9rem; }
+    :root[data-skin=paper] .gf-text { font-size: 1.04rem; line-height: 1.8; margin-inline: 0; }
+    :root[data-skin=paper] article footer small { font-size: .84rem; }
+    :root[data-skin=paper] article footer button { min-height: 40px; min-width: 40px; padding-inline: 8px; font-size: .91rem; }
+    :root[data-skin=paper] article footer button:last-child { padding-right: 8px; }
+    :root[data-skin=paper] .gf-config { margin-inline: 0; }
+    :root[data-skin=paper] .gf-config > details > summary { min-height: 56px; }
+    :root[data-skin=paper] .gf-options { margin-inline: 9px; }
+}
+@media (max-width: 360px) {
+    :root[data-skin=paper] .gf-frame { --gutter: 6px; }
+    :root[data-skin=paper] .gf-mast { padding-left: 9px; }
+    :root[data-skin=paper] article { padding-inline: 9px; }
+    :root[data-skin=paper] article header small { font-size: .86rem; }
+    :root[data-skin=paper] .gf-time { font-size: .86rem; }
+    :root[data-skin=paper] .gf-skins button { padding-inline: 1px; font-size: .8rem; }
+}
+@media (max-height: 460px) {
+    :root[data-skin=paper] .gf-mast { height: 48px; }
+    :root[data-skin=paper] .gf-brand strong { font-size: 1.75rem; }
+    :root[data-skin=paper] .gf-strip { padding-block: 1px; }
 }

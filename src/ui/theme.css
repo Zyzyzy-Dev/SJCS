@@ -22,6 +22,28 @@
     --shell: var(--paper);
     --veil: none;
 }
+/* 花间笺。只改选中时的色板，保留自动适配主题的独立回退值。 */
+:root[data-skin=paper] {
+    --serif: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "Noto Serif CJK SC",
+        "STSong", "SimSun", "PMingLiU", "Noto Serif", serif;
+    --font: "Noto Serif SC", "Songti SC", "Times New Roman", var(--serif);
+    --ink: #343a34;
+    --paper: #f6f0e4;
+    --surface: #fffcf5;
+    --wash: #f8f3e9;
+    --line: #c8bba5;
+    --muted: #615d4e;
+    --accent: #385c50;
+    --heart: #a54b43;
+    --hover: #eee9db;
+    --selected: #dce0ca;
+    --secondary: #734c37;
+    --secondary-wash: #f1e5d5;
+    --radius: 5px;
+    --control: 4px;
+    --shadow: none;
+    --head: transparent;
+}
 :root[data-skin=mochi] {
     --ink: #523642;
     --paper: #fff0f2;
